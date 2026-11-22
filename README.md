@@ -71,6 +71,17 @@ cloud account or subscription, and a Raspberry Pi is enough to run it.
 - **Section ratings**: mark road or trail sections (5 levels, surface tags such as gravel, mud or
   traffic) to plan future routes.
 
+**Bikes & chains**
+
+- **Drip-wax life and chain wear** per bike, from the km you rode since the last wax, checker
+  reading or chain change. One bike per ride type (road, gravel, MTB, indoor). Indoor and Zwift
+  rides from Garmin count towards the indoor bike, without showing up on the map.
+- **Reminders** to wax at 80 % of the interval, to measure every 1000 km and to replace the chain
+  at the wear limit. Intervals are set per bike.
+- **Task feed** for todo apps: reminders appear as todos, and completing a todo logs the service,
+  including a checker reading typed into its notes
+  ([protocol](server/src/maintenance/task-feed.md)).
+
 ## Screenshots
 
 <table>
@@ -202,6 +213,7 @@ one. The most important:
 | `GEOCODER_ENABLED` / `GEOCODER_LANGUAGE`                         | `true` / `de`                | Route names from OpenStreetMap place names, and their language |
 | `DATA_DIR` / `DB_PATH`                                           | `./data` / `./data/cycling_archive.db` | Where the database, backups and original files live |
 | `TZ_NAME`                                                        | system zone                  | Time zone for dates of uploaded GPX files                    |
+| `RIDESTACK_PUBLIC_URL`                                           | –                            | UI address used for links in the task feed                   |
 
 ### Bike sensors
 
@@ -258,6 +270,7 @@ flowchart LR
 | `npm run demo:seed`                                      | Fill `data/demo.db` with the synthetic demo dataset                  |
 | `npm run garmin:sync -- --dry-run`                       | Show what a Garmin sync would import / link / skip                   |
 | `npm run garmin:sync -- --backfill`                      | Walk the full Garmin history (retries gaps)                          |
+| `npm run garmin:backfill-indoor`                         | Record distances of all Garmin indoor rides (for the indoor bike)    |
 | `npm run hammerhead:sync -- --dry-run`                   | Show what a Hammerhead sync would import / link / skip               |
 | `npm run hammerhead:sync -- --backfill`                  | Walk the full Hammerhead history                                     |
 | `npm run hammerhead:routes`                              | List your Hammerhead planned routes (read-only)                      |
@@ -284,6 +297,7 @@ server/src/
   garmin/       Personal API client, sync, activity type mapping
   hammerhead/   OAuth client, token store, sync, activity type mapping
   sync/         run bookkeeping + scheduler shared by both providers
+  maintenance/  chain wax / wear model, reminders and the task feed
   parsers/      GPX and FIT parsing
   track/, geo/  compact track storage, resampling, simplification, grid cells
   demo/         synthetic demo dataset (rides around Girona)

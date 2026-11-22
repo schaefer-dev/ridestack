@@ -121,6 +121,29 @@ export class GarminSync {
     return summary;
   }
 
+  /**
+   * Stores the summaries of all indoor rides in the history (no downloads), for activities that
+   * were skipped before indoor rides were recorded. Safe to repeat.
+   */
+  async backfillIndoor(): Promise<{ seen: number; indoor: number }> {
+    const { db, api } = this.#deps;
+    let seen = 0;
+    let indoor = 0;
+    for (let start = 0; ; start += PAGE_SIZE) {
+      const page = await api.listActivities(start, PAGE_SIZE);
+      for (const a of page) {
+        seen++;
+        const decision = decideGarminType(a.activityType?.typeKey);
+        if (decision.action === 'skip' && decision.indoor) {
+          recordIndoorRide(db, a);
+          indoor++;
+        }
+      }
+      if (page.length < PAGE_SIZE) break;
+    }
+    return { seen, indoor };
+  }
+
   #state(activityId: number): ActivityState | undefined {
     return stmt(
       this.#deps.db,
@@ -173,7 +196,10 @@ export class GarminSync {
     if (decision.action === 'skip') {
       summary.skipped++;
       if (dryRun) plan('skip', decision.reason);
-      else this.#record(a, 'skipped', decision.reason, null);
+      else {
+        this.#record(a, 'skipped', decision.reason, null);
+        if (decision.indoor) recordIndoorRide(db, a);
+      }
       return;
     }
 
@@ -280,4 +306,23 @@ export class GarminSync {
       this.#record(a, 'linked', null, ride.id);
     }
   }
+}
+
+/** Distance and duration of an indoor ride, from the list summary (the FIT has no GPS anyway). */
+export function recordIndoorRide(db: DB, a: GarminActivitySummary): void {
+  stmt(
+    db,
+    `INSERT INTO indoor_rides (garmin_activity_id, start_time, name, type_key, distance_km, duration_s)
+     VALUES (@id, @start, @name, @type, @distance, @duration)
+     ON CONFLICT(garmin_activity_id) DO UPDATE SET start_time = excluded.start_time,
+       name = excluded.name, type_key = excluded.type_key, distance_km = excluded.distance_km,
+       duration_s = excluded.duration_s`
+  ).run({
+    id: a.activityId,
+    start: new Date(parseGarminGmt(a.startTimeGMT)).toISOString(),
+    name: a.activityName,
+    type: a.activityType?.typeKey ?? null,
+    distance: typeof a.distance === 'number' ? a.distance / 1000 : null,
+    duration: a.elapsedDuration ?? a.duration ?? null,
+  });
 }

@@ -2,7 +2,9 @@
 import type { BikeType } from '../domain.ts';
 
 export type TypeDecision =
-  { action: 'import'; bikeType: BikeType | null } | { action: 'skip'; reason: string };
+  | { action: 'import'; bikeType: BikeType | null }
+  /** `indoor`: not imported as a ride, but its distance counts towards the indoor bike. */
+  | { action: 'skip'; reason: string; indoor?: boolean };
 
 const OUTDOOR_CYCLING: Record<string, BikeType | null> = {
   road_biking: 'road',
@@ -32,6 +34,6 @@ export function decideGarminType(typeKey: string | undefined): TypeDecision {
   const key = (typeKey ?? '').toLowerCase();
   if (key in OUTDOOR_CYCLING) return { action: 'import', bikeType: OUTDOOR_CYCLING[key] ?? null };
   if (INDOOR_CYCLING.has(key))
-    return { action: 'skip', reason: `indoor ride without GPS (${key})` };
+    return { action: 'skip', reason: `indoor ride without GPS (${key})`, indoor: true };
   return { action: 'skip', reason: `not a cycling activity (${key || 'unknown'})` };
 }

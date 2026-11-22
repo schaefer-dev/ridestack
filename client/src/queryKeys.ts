@@ -17,6 +17,7 @@ export const qk = {
   stats: () => ['stats'] as const,
   syncStatus: () => ['syncStatus'] as const,
   suggestions: (includeWeak: boolean) => ['suggestions', includeWeak] as const,
+  bikes: () => ['bikes'] as const,
 };
 
 /** After rides were added, changed or removed: everything derived from rides is stale. */
@@ -35,6 +36,7 @@ export function invalidateRideData(queryClient: QueryClient): Promise<void> {
     'allTracks',
     'stats',
     'suggestions',
+    'bikes',
   ];
   return Promise.all(prefixes.map((p) => queryClient.invalidateQueries({ queryKey: [p] }))).then(
     () => undefined

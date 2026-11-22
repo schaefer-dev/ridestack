@@ -23,6 +23,7 @@ const nameRoutes = backgroundNamer(services.routes);
 const app = createApp({
   ...services,
   schedulers,
+  publicUrl: config.publicUrl,
   nameRoutesInBackground: () => void nameRoutes(),
 });
 

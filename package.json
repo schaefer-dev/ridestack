@@ -50,6 +50,7 @@
     "bikes:classify": "npm run bikes:classify -w server --",
     "rides:power": "npm run rides:power -w server --",
     "garmin:sync": "npm run garmin:sync -w server --",
+    "garmin:backfill-indoor": "npm run garmin:backfill-indoor -w server --",
     "hammerhead:sync": "npm run hammerhead:sync -w server --",
     "hammerhead:routes": "npm run hammerhead:routes -w server --",
     "pi:push": "scripts/sync_to_pi.sh",

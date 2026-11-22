@@ -36,6 +36,11 @@ const envSchema = z.object({
     .transform((v) => v === 'true'),
   GEOCODER_URL: z.url().default('https://nominatim.openstreetmap.org'),
   GEOCODER_LANGUAGE: z.string().default('de'),
+  /** Where the UI is reached (e.g. http://pi.local:5173); used for links in the task feed. */
+  RIDESTACK_PUBLIC_URL: z
+    .url()
+    .optional()
+    .or(z.literal('').transform(() => undefined)),
   GEOCODER_USER_AGENT: z
     .string()
     .default('ridestack/1.0 (+https://github.com/schaefer-dev/ridestack)'),
@@ -62,6 +67,8 @@ export interface Config {
   } | null;
   matching: { threshold: number; toleranceM: number };
   geocoder: { enabled: boolean; baseUrl: string; language: string; userAgent: string };
+  /** Base URL of the UI for links in the task feed; null = no links. */
+  publicUrl: string | null;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
@@ -105,5 +112,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       language: e.GEOCODER_LANGUAGE,
       userAgent: e.GEOCODER_USER_AGENT,
     },
+    publicUrl: e.RIDESTACK_PUBLIC_URL ?? null,
   };
 }

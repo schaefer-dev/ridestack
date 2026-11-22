@@ -26,6 +26,7 @@ vi.mock('../src/api', async (importOriginal) => ({
   getStats: vi.fn(),
   getSuggestions: vi.fn(),
   getSyncStatus: vi.fn(),
+  getBikes: vi.fn(),
 }));
 const api = await import('../src/api');
 
@@ -351,6 +352,7 @@ describe('Sidebar', () => {
     });
     vi.mocked(api.getSyncStatus).mockResolvedValue(sync);
     vi.mocked(api.getRoutes).mockResolvedValue(routes);
+    vi.mocked(api.getBikes).mockResolvedValue([]);
   });
 
   function setup() {
@@ -366,6 +368,7 @@ describe('Sidebar', () => {
         bikeFilter={null}
         onBikeFilterChange={onBikeFilterChange}
         onImportClick={vi.fn()}
+        onBikesClick={vi.fn()}
       />,
       { wrapper }
     );

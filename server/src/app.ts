@@ -1,12 +1,14 @@
 import compression from 'compression';
 import express from 'express';
 import { errorHandler } from './api/http.ts';
+import { bikesRouter } from './api/bikes.ts';
 import { heatmapRouter } from './api/heatmap.ts';
 import { ridesRouter } from './api/rides.ts';
 import { routesRouter } from './api/routes.ts';
 import { sectionsRouter } from './api/sections.ts';
 import { suggestionsRouter } from './api/suggestions.ts';
 import { syncRouter } from './api/sync.ts';
+import { tasksRouter } from './api/tasks.ts';
 import type { DB } from './db/connection.ts';
 import { hammerheadRouter } from './api/hammerhead.ts';
 import type { GarminSync } from './garmin/sync.ts';
@@ -27,6 +29,8 @@ export interface AppContext {
   hammerheadSync: HammerheadSync | null;
   hammerheadAuth: HammerheadOAuth | null;
   schedulers: { garmin: Scheduler | null; hammerhead: Scheduler | null };
+  /** Base URL of the UI, for links in the task feed (RIDESTACK_PUBLIC_URL); null = no links. */
+  publicUrl: string | null;
   /** Fire-and-forget route naming (geocoding is slow and must not block requests). */
   nameRoutesInBackground(): void;
 }
@@ -73,6 +77,8 @@ export function createApp(ctx: AppContext): express.Express {
   app.use('/api/sync', syncRouter(ctx));
   app.use('/api/hammerhead', hammerheadRouter(ctx, new OAuthStates()));
   app.use('/api/suggestions', suggestionsRouter(ctx));
+  app.use('/api/bikes', bikesRouter(ctx));
+  app.use('/api/tasks', tasksRouter(ctx));
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: 'Unknown API endpoint' });
   });

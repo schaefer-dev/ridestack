@@ -385,3 +385,87 @@ export const rejectSuggestion = async (routeId: string, c: SuggestionCandidate) 
 
 export const unlinkPlannedRoute = async (routeId: string) =>
   (await http.delete(`/suggestions/links/${routeId}`)).data;
+
+// ---- bikes / chain maintenance ------------------------------------------------------------
+
+export const BIKE_CATEGORIES = ['road', 'gravel', 'mtb', 'indoor'] as const;
+export type BikeCategory = (typeof BIKE_CATEGORIES)[number];
+export type MaintenanceEventKind = 'wax' | 'measure' | 'chain_replaced';
+
+export interface MaintenanceEvent {
+  id: number;
+  bike_id: number;
+  kind: MaintenanceEventKind;
+  at: string;
+  /** Checker reading in %; null = checked, fine. */
+  value_pct: number | null;
+  note: string | null;
+  /** Set when the event was logged by completing a todo (task feed). */
+  task_id: string | null;
+  created_at: string;
+}
+
+export interface MaintenanceTask {
+  id: string;
+  bike_id: number;
+  kind: 'wax' | 'measure' | 'replace';
+  title: string;
+  notes: string;
+  status: 'open' | 'done' | 'obsolete';
+  created_at: string;
+  closed_at: string | null;
+}
+
+export interface Bike {
+  id: number;
+  name: string;
+  category: BikeCategory;
+  wax_interval_km: number;
+  measure_interval_km: number;
+  replace_at_pct: number;
+  retired_at: string | null;
+  created_at: string;
+  status: {
+    wax: { since: string | null; km: number | null; share: number | null; interval_km: number };
+    chain: {
+      installed_at: string | null;
+      km: number | null;
+      last_reading: { at: string; value_pct: number } | null;
+      km_since_measure: number | null;
+      remaining_km_estimate: number | null;
+    };
+  };
+  unassigned_rides: number;
+  open_tasks: MaintenanceTask[];
+  /** Newest first. */
+  events: MaintenanceEvent[];
+}
+
+export interface BikeInput {
+  name: string;
+  category: BikeCategory;
+  wax_interval_km?: number;
+  measure_interval_km?: number;
+  replace_at_pct?: number;
+  waxed_at?: string;
+  chain_installed_at?: string;
+}
+
+export type BikePatch = Partial<Omit<BikeInput, 'waxed_at' | 'chain_installed_at'>> & {
+  retired?: boolean;
+};
+
+export const getBikes = async () => (await http.get<Bike[]>('/bikes')).data;
+
+export const createBike = async (input: BikeInput) => (await http.post<Bike>('/bikes', input)).data;
+
+export const updateBike = async (id: number, patch: BikePatch) =>
+  (await http.patch<Bike>(`/bikes/${id}`, patch)).data;
+
+export const logMaintenance = async (
+  bikeId: number,
+  event: { kind: MaintenanceEventKind; at: string; value_pct?: number | null; note?: string | null }
+) => (await http.post<Bike>(`/bikes/${bikeId}/events`, event)).data;
+
+export const deleteMaintenance = async (bikeId: number, eventId: number) =>
+  (await http.delete<Bike>(`/bikes/${bikeId}/events/${eventId}`)).data;

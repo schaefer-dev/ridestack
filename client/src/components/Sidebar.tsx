@@ -1,8 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
-import { SlidersHorizontal, Upload } from 'lucide-react';
+import { Bike, SlidersHorizontal, Upload } from 'lucide-react';
 import { useMemo, useState, type ChangeEvent } from 'react';
 import type { Selection, SidebarTab } from '../App';
-import { getRoutes, getStats, getSuggestions, type BikeFilter, type Stats } from '../api';
+import { getBikes, getRoutes, getStats, getSuggestions, type BikeFilter, type Stats } from '../api';
 import {
   BIKE,
   BIKE_TYPES,
@@ -40,6 +40,7 @@ interface Props {
   bikeFilter: BikeFilter;
   onBikeFilterChange(filter: BikeFilter): void;
   onImportClick(): void;
+  onBikesClick(): void;
 }
 
 const TAB_LABEL: Record<SidebarTab, string> = {
@@ -89,6 +90,7 @@ export default function Sidebar(props: Props) {
             <img src="/favicon.svg" alt="" className="size-7" />
             Ridestack
           </h1>
+          <BikesButton onClick={props.onBikesClick} />
           <SourcesButton />
           <Button
             size="sm"
@@ -208,6 +210,28 @@ function Totals({ stats }: { stats: Stats }) {
         </span>
       ))}
     </div>
+  );
+}
+
+/** Chain maintenance; the badge counts open reminders (wax, measure, replace). */
+function BikesButton({ onClick }: { onClick(): void }) {
+  const { data: bikes } = useQuery({ queryKey: qk.bikes(), queryFn: getBikes });
+  const due = bikes?.reduce((n, b) => n + b.open_tasks.length, 0) ?? 0;
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={due ? `Bikes, ${due} reminder${due === 1 ? '' : 's'}` : 'Bikes'}
+      title="Bikes & chains"
+      className="inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-muted transition-colors hover:bg-raised hover:text-fg"
+    >
+      <Bike aria-hidden className="size-4" />
+      {due > 0 && (
+        <span className="tnum rounded-full bg-warn/20 px-1.5 text-2xs font-semibold text-warn">
+          {due}
+        </span>
+      )}
+    </button>
   );
 }
 

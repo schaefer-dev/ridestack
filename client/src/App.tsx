@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { lazy, Suspense, useCallback, useState } from 'react';
 import type { BikeFilter } from './api';
+import BikesDialog from './components/bikes/BikesDialog';
 import ImportModal from './components/ImportModal';
 import Sidebar from './components/Sidebar';
 import { ConfirmProvider } from './components/ui/Confirm';
@@ -74,6 +75,14 @@ function DesktopApp() {
   const [selection, setSelection] = useState<Selection>({ routeId: null, rideId: null });
   const [tab, setTab] = usePersistentState<SidebarTab>('sidebar-tab', 'routes');
   const [showImport, setShowImport] = useState(false);
+  // Links from todos (task feed) open the bikes dialog via #bikes.
+  const [showBikes, setShowBikes] = useState(() => window.location.hash === '#bikes');
+  const closeBikes = useCallback(() => {
+    setShowBikes(false);
+    if (window.location.hash === '#bikes') {
+      history.replaceState(null, '', window.location.pathname + window.location.search);
+    }
+  }, []);
   // Selecting or switching tabs hides the hovered row without a mouseleave, so clear explicitly.
   const { preview, controls: previewControls, clear: clearPreview } = usePreviewState();
 
@@ -130,6 +139,7 @@ function DesktopApp() {
           bikeFilter={bikeFilter}
           onBikeFilterChange={setBikeFilter}
           onImportClick={() => setShowImport(true)}
+          onBikesClick={() => setShowBikes(true)}
         />
       </PreviewProvider>
       <main className="relative min-w-0 flex-1">
@@ -145,6 +155,7 @@ function DesktopApp() {
         />
       </main>
       {showImport && <ImportModal onClose={() => setShowImport(false)} />}
+      {showBikes && <BikesDialog onClose={closeBikes} />}
     </div>
   );
 }

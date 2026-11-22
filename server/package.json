@@ -14,6 +14,7 @@
     "bikes:classify": "node --env-file-if-exists=../.env src/cli/bikes-classify.ts",
     "rides:power": "node --env-file-if-exists=../.env src/cli/rides-power.ts",
     "garmin:sync": "node --env-file-if-exists=../.env src/cli/garmin-sync.ts",
+    "garmin:backfill-indoor": "node --env-file-if-exists=../.env src/cli/garmin-backfill-indoor.ts",
     "hammerhead:sync": "node --env-file-if-exists=../.env src/cli/hammerhead-sync.ts",
     "hammerhead:routes": "node --env-file-if-exists=../.env src/cli/hammerhead-routes.ts"
   },
