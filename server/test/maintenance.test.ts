@@ -205,6 +205,8 @@ describe('bikes and task feed', () => {
         notes: expect.stringContaining('250 km of 300 km'),
         url: 'http://pi.local:5173/#bikes',
         status: 'open',
+        deadline: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+        priority: 'medium',
         createdAt: expect.any(String),
         closedAt: null,
       },
@@ -334,5 +336,27 @@ describe('bikes and task feed', () => {
     indoor(3, 2, 25_000);
     addRide(db, 'road', 1, 100);
     expect(listBikes(db)[0]!.status.wax.km).toBeCloseTo(60);
+  });
+
+  it('gives wax and replace todos a deadline 3 local days out and medium priority', async () => {
+    const db = await testDb();
+    const { createBike } = await import('../src/maintenance/service.ts');
+    createBike(db, {
+      name: 'Road bike',
+      category: 'road',
+      waxed_at: iso(0),
+      chain_installed_at: iso(0),
+    });
+    addRide(db, 'road', 1, 1200);
+    // 23:30 UTC on 20 Nov is already 21 Nov in Berlin.
+    const now = new Date('2026-11-20T23:30:00.000Z');
+    const tasks = taskFeed(db, null, now, 'Europe/Berlin').tasks;
+    expect(tasks.map((t) => [t.id.split('-')[0], t.deadline, t.priority])).toEqual([
+      ['measure', undefined, undefined],
+      ['wax', '2026-11-24', 'medium'],
+    ]);
+    // Fixed at creation: a later poll keeps the same deadline.
+    const later = taskFeed(db, null, new Date('2026-11-23T08:00:00.000Z'), 'Europe/Berlin');
+    expect(later.tasks.find((t) => t.id.startsWith('wax'))!.deadline).toBe('2026-11-24');
   });
 });

@@ -24,6 +24,7 @@ const app = createApp({
   ...services,
   schedulers,
   publicUrl: config.publicUrl,
+  timeZone: config.timeZone,
   nameRoutesInBackground: () => void nameRoutes(),
 });
 

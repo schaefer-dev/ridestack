@@ -31,6 +31,8 @@ export interface AppContext {
   schedulers: { garmin: Scheduler | null; hammerhead: Scheduler | null };
   /** Base URL of the UI, for links in the task feed (RIDESTACK_PUBLIC_URL); null = no links. */
   publicUrl: string | null;
+  /** IANA zone for calendar dates (TZ_NAME), e.g. task deadlines. */
+  timeZone: string;
   /** Fire-and-forget route naming (geocoding is slow and must not block requests). */
   nameRoutesInBackground(): void;
 }

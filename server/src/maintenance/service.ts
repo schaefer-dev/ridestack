@@ -15,6 +15,7 @@ import {
   DEFAULT_WAX_INTERVAL_KM,
   EVENT_FOR_TASK,
   RESETS,
+  TASK_URGENCY,
   extractReading,
   planBike,
   sortEvents,
@@ -26,6 +27,7 @@ import {
   type EventKind,
   type MaintenanceEvent,
   type TaskKind,
+  type TaskPriority,
   type Usage,
 } from './planner.ts';
 
@@ -350,12 +352,21 @@ export interface FeedTask {
   notes: string;
   url?: string;
   status: MaintenanceTask['status'];
+  /** Local calendar date (YYYY-MM-DD) the todo is due. */
+  deadline?: string;
+  priority?: TaskPriority;
   createdAt: string;
   closedAt: string | null;
 }
 
 /** Task feed protocol v1 (server/src/maintenance/task-feed.md): open tasks plus recently closed ones. */
-export function taskFeed(db: DB, publicUrl: string | null, now = new Date()) {
+export function taskFeed(
+  db: DB,
+  publicUrl: string | null,
+  now = new Date(),
+  timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
+) {
+  const localDate = new Intl.DateTimeFormat('en-CA', { timeZone }); // en-CA = YYYY-MM-DD
   refreshTasks(db, now);
   const cutoff = new Date(now.getTime() - FEED_CLOSED_RETENTION_DAYS * 86_400_000).toISOString();
   const rows = stmt(
@@ -373,8 +384,20 @@ export function taskFeed(db: DB, publicUrl: string | null, now = new Date()) {
       notes: t.notes,
       ...(url ? { url } : {}),
       status: t.status,
+      ...urgency(t, localDate),
       createdAt: t.created_at,
       closedAt: t.closed_at,
     })),
   };
+}
+
+/** Deadline (fixed: days after the task opened) and priority for the todo, if its kind has them. */
+function urgency(
+  t: MaintenanceTask,
+  localDate: Intl.DateTimeFormat
+): { deadline?: string; priority?: TaskPriority } {
+  const u = TASK_URGENCY[t.kind];
+  if (!u) return {};
+  const due = new Date(Date.parse(t.created_at) + u.deadlineDays * 86_400_000);
+  return { deadline: localDate.format(due), priority: u.priority };
 }

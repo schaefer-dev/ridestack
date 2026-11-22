@@ -20,6 +20,8 @@ Ridestack has no login, so expose it only on your home network or VPN.
       "notes": "165 km of 200 km ridden since the last wax (2026-11-10).",
       "url": "http://raspberrypi.local:5173/#bikes",
       "status": "open",
+      "deadline": "2026-11-24",
+      "priority": "medium",
       "createdAt": "2026-11-21T18:02:11.000Z",
       "closedAt": null
     }
@@ -33,6 +35,9 @@ Ridestack has no login, so expose it only on your home network or VPN.
   `obsolete` (no longer needed, e.g. the interval was raised). A task can go back to `open`, for
   example when the event that completed it is deleted as a mistake.
 - Closed tasks stay in the feed for 30 days, so mirrors can close their copies.
+- `deadline` (local calendar date, `YYYY-MM-DD`) and `priority` (`low`, `medium`, `high`) are
+  optional. Ridestack sets them on wax and replace-chain tasks: due 3 days after the task opened,
+  medium priority. The deadline is fixed when the task opens and does not move on later polls.
 - `url` is optional (only if `RIDESTACK_PUBLIC_URL` is set).
 - Clients must reject any other `version`.
 
@@ -53,8 +58,8 @@ Ridestack has no login, so expose it only on your home network or VPN.
 
 ## Client rules (as implemented by Morrow)
 
-1. A new `open` task becomes a todo once, with an id derived from the task id. Title and notes are
-   never overwritten afterwards.
+1. A new `open` task becomes a todo once, with an id derived from the task id, plus its deadline
+   and priority if given. Title, notes, deadline and priority are never overwritten afterwards.
 2. A todo completed locally is reported with `POST …/complete`. The report is retried until it
    succeeds, which is safe because the call is idempotent.
 3. A todo cancelled or deleted locally only dismisses the reminder. Nothing is reported and the

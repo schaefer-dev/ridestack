@@ -28,6 +28,7 @@ export async function testContext(overrides: Partial<AppContext> = {}): Promise<
     hammerheadAuth: null,
     schedulers: { garmin: null, hammerhead: null },
     publicUrl: null,
+    timeZone: 'Europe/Berlin',
     nameRoutesInBackground: () => void routes.nameRoutes(),
     ...overrides,
   };

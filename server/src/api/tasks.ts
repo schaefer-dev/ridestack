@@ -18,7 +18,7 @@ export function tasksRouter(ctx: AppContext): Router {
   const router = Router();
 
   router.get('/feed', (_req, res) => {
-    res.json(taskFeed(ctx.db, ctx.publicUrl));
+    res.json(taskFeed(ctx.db, ctx.publicUrl, new Date(), ctx.timeZone));
   });
 
   router.post('/:id/complete', (req, res) => {

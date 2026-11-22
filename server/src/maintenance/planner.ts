@@ -25,6 +25,15 @@ export const DEFAULT_REPLACE_AT_PCT = 0.5;
 /** Share of the wax interval after which the wax reminder opens. */
 export const WAX_REMINDER_SHARE = 0.8;
 
+export type TaskPriority = 'low' | 'medium' | 'high';
+/** Due date (days after the reminder opened) and priority the todo gets; none = no deadline. */
+export const TASK_URGENCY: Partial<
+  Record<TaskKind, { deadlineDays: number; priority: TaskPriority }>
+> = {
+  wax: { deadlineDays: 3, priority: 'medium' },
+  replace: { deadlineDays: 3, priority: 'medium' },
+};
+
 export const EVENT_KINDS = ['wax', 'measure', 'chain_replaced'] as const;
 export type EventKind = (typeof EVENT_KINDS)[number];
 export type TaskKind = 'wax' | 'measure' | 'replace';
