@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ViewSettings } from '../src/App';
-import type { Ride, RouteDetail, RouteSummary, Stats, SyncStatus } from '../src/api';
+import type { Bike, Ride, RouteDetail, RouteSummary, Stats, SyncStatus } from '../src/api';
 import { MapStyleControl } from '../src/components/map/MapControls';
 import Sidebar from '../src/components/Sidebar';
 import FavoritesTab from '../src/components/sidebar/FavoritesTab';
@@ -80,6 +80,7 @@ const ride = (over: Partial<Ride>): Ride => ({
   route_similarity: 1,
   route_direction: 'forward',
   route_assignment: 'auto',
+  indoor: 0,
   created_at: '2025-06-01',
   ...over,
 });
@@ -211,6 +212,40 @@ describe('RidesTab', () => {
     await userEvent.click(screen.getByTitle('Part of route "5SG Waldrunde" (ridden 2×)'));
     expect(onShowRoute).toHaveBeenCalledWith('r1');
   });
+
+  it('renders indoor rides without a bike picker or climb', async () => {
+    vi.mocked(api.getRides).mockResolvedValue([
+      ride({
+        id: 'indoor-99',
+        title: 'Zwift spin',
+        indoor: 1,
+        bike_type: null,
+        elevation_gain_m: null,
+        moving_time_s: null,
+        distance_km: 30,
+        duration_s: 3600,
+        route_id: null,
+        route_name: null,
+        garmin_activity_id: 99,
+      }),
+    ]);
+    const onSelectRide = vi.fn();
+    render(
+      <RidesTab
+        bikeFilter={null}
+        selectedRideId={null}
+        onSelectRide={onSelectRide}
+        onShowRoute={vi.fn()}
+      />,
+      { wrapper }
+    );
+    expect(await screen.findByText('Indoor')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Bike type')).not.toBeInTheDocument();
+    expect(screen.getByText('30.0 km')).toBeInTheDocument();
+    expect(screen.getByText('30.0 km/h')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Zwift spin' }));
+    expect(onSelectRide).toHaveBeenCalledWith('indoor-99');
+  });
 });
 
 describe('FavoritesTab', () => {
@@ -311,12 +346,12 @@ describe('MapStyleControl', () => {
 });
 
 describe('Sidebar', () => {
-  const stats = (unassigned: number): Stats => ({
+  const stats = (unassigned: number, indoor = 0): Stats => ({
     rides: {
       total: 10,
       total_distance_km: 500,
       total_elevation_m: 4000,
-      by_type: { road: 5, gravel: 3, mtb: 2 - unassigned, unassigned },
+      by_type: { road: 5, gravel: 3, mtb: 2 - unassigned, indoor, unassigned },
     },
     routes: { total: 4, repeated: 2 },
     sections: { total: 1, by_rating: {} as Stats['sections']['by_rating'] },
@@ -368,7 +403,6 @@ describe('Sidebar', () => {
         bikeFilter={null}
         onBikeFilterChange={onBikeFilterChange}
         onImportClick={vi.fn()}
-        onBikesClick={vi.fn()}
       />,
       { wrapper }
     );
@@ -434,5 +468,71 @@ describe('Sidebar', () => {
     setup();
     await userEvent.click(await screen.findByRole('button', { name: 'Sources' }));
     expect(await screen.findByText(/Garmin sync off/)).toBeInTheDocument();
+  });
+
+  it('shows an Indoor bike chip when there are indoor rides', async () => {
+    vi.mocked(api.getStats).mockResolvedValue(stats(0, 2));
+    const onBikeFilterChange = setup();
+    const indoor = await screen.findByRole('button', { name: 'Indoor 2' });
+    expect(indoor).toHaveAttribute('aria-pressed', 'true');
+    await userEvent.click(indoor);
+    expect(onBikeFilterChange).toHaveBeenLastCalledWith(['road', 'gravel', 'mtb']);
+  });
+
+  it('opens the Bikes tab from the garage strip and shows due reminders on the tab', async () => {
+    vi.mocked(api.getStats).mockResolvedValue(stats(0));
+    const bike: Bike = {
+      id: 1,
+      name: 'Gravel bike',
+      category: 'gravel',
+      wax_interval_km: 200,
+      measure_interval_km: 1000,
+      replace_at_pct: 0.5,
+      retired_at: null,
+      created_at: '2026-11-01T10:00:00.000Z',
+      status: {
+        wax: { since: '2026-11-10T10:00:00.000Z', km: 170, share: 0.85, interval_km: 200 },
+        chain: {
+          installed_at: '2026-06-01T10:00:00.000Z',
+          km: 1500,
+          last_reading: null,
+          km_since_measure: 500,
+          remaining_km_estimate: null,
+        },
+      },
+      unassigned_rides: 0,
+      open_tasks: [
+        {
+          id: 'wax-1-3',
+          bike_id: 1,
+          kind: 'wax',
+          title: 'Wax chain – Gravel bike',
+          notes: '',
+          status: 'open',
+          created_at: '2026-11-20T10:00:00.000Z',
+          closed_at: null,
+        },
+      ],
+      events: [],
+    };
+    vi.mocked(api.getBikes).mockResolvedValue([bike]);
+    const onTabChange = vi.fn();
+    render(
+      <Sidebar
+        tab="routes"
+        onTabChange={onTabChange}
+        selection={{ routeId: null, rideId: null }}
+        onSelectRide={vi.fn()}
+        onSelectRoute={vi.fn()}
+        onShowRoute={vi.fn()}
+        bikeFilter={null}
+        onBikeFilterChange={vi.fn()}
+        onImportClick={vi.fn()}
+      />,
+      { wrapper }
+    );
+    expect(await screen.findByRole('tab', { name: 'Bikes 1' })).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole('button', { name: /Gravel bike/ }));
+    expect(onTabChange).toHaveBeenCalledWith('bikes');
   });
 });

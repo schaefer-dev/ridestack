@@ -57,7 +57,7 @@ export function listRouteSummaries(
   db: DB,
   opts: { bikeTypes?: readonly BikeFilterValue[] } = {}
 ): RouteSummary[] {
-  const bike = bikeTypeClause('bike_type', opts.bikeTypes);
+  const bike = bikeTypeClause('bike_type', opts.bikeTypes, 'indoor');
   const where = bike.sql ? `WHERE rt.id IN (SELECT route_id FROM rides WHERE ${bike.sql})` : '';
   return db
     .prepare(`${SUMMARY_SQL} ${where} GROUP BY rt.id ORDER BY last_ridden DESC`)

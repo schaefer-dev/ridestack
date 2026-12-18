@@ -28,7 +28,7 @@ export function reclassifyBikeTypes(
   const candidates = db
     .prepare(
       `SELECT id, title, date, bike_type, activity_type, source FROM rides
-       WHERE source IN ('garmin', 'hammerhead') AND bike_type_source IS NOT 'user'
+       WHERE indoor = 0 AND source IN ('garmin', 'hammerhead') AND bike_type_source IS NOT 'user'
        ORDER BY COALESCE(start_time, date), id`
     )
     .all() as Array<

@@ -125,6 +125,42 @@ describe('migrations', () => {
     }
   });
 
+  it('turns indoor_rides rows into rides with indoor = 1 and drops the old table', async () => {
+    const db = openDatabase(':memory:');
+    await migrate(db, { list: migrations.filter((m) => m.version <= 6) });
+    db.prepare(
+      `INSERT INTO indoor_rides (garmin_activity_id, start_time, name, type_key, distance_km, duration_s)
+       VALUES (42, '2026-11-20T18:00:00.000Z', 'Zwift spin', 'virtual_ride', 42.5, 3600)`
+    ).run();
+    await migrate(db);
+    expect(
+      db
+        .prepare(
+          `SELECT id, title, date, start_time, indoor, bike_type, distance_km, duration_s, source, activity_type, garmin_activity_id FROM rides`
+        )
+        .all()
+    ).toEqual([
+      {
+        id: 'indoor-42',
+        title: 'Zwift spin',
+        date: null,
+        start_time: '2026-11-20T18:00:00.000Z',
+        indoor: 1,
+        bike_type: null,
+        distance_km: 42.5,
+        duration_s: 3600,
+        source: 'garmin',
+        activity_type: 'virtual_ride',
+        garmin_activity_id: 42,
+      },
+    ]);
+    expect(
+      db
+        .prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'indoor_rides'`)
+        .get()
+    ).toBeUndefined();
+  });
+
   it('is a no-op when everything is applied, and works on a fresh database', async () => {
     const db = openDatabase(':memory:');
     expect(await migrate(db)).toEqual(migrations.map((m) => m.version));

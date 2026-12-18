@@ -75,9 +75,10 @@ export function tabEntries(
   return favoriteEntryGroups(routes ?? [], filters).flatMap((g) => g.entries);
 }
 
-/** The line an entry draws on the map. */
-export function entryPreview(entry: Entry): PreviewTarget {
+/** The line an entry draws on the map; indoor rides have no track to preview. */
+export function entryPreview(entry: Entry): PreviewTarget | null {
   if (entry.kind === 'route') return { kind: 'route', id: entry.route.id };
   if (entry.kind === 'single') return { kind: 'ride', id: entry.rideId };
+  if (entry.ride.indoor === 1) return null;
   return { kind: 'ride', id: entry.ride.id };
 }

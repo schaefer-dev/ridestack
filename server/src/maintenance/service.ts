@@ -64,8 +64,8 @@ export function usageFor(db: DB, category: BikeCategory): Usage {
       (
         stmt(
           db,
-          `SELECT COALESCE(SUM(distance_km), 0) AS km FROM indoor_rides
-           WHERE start_time > ? AND start_time <= ?`
+          `SELECT COALESCE(SUM(distance_km), 0) AS km FROM rides
+           WHERE indoor = 1 AND ${ride_time} > ? AND ${ride_time} <= ?`
         ).get(from, to) as { km: number }
       ).km;
   }
@@ -82,9 +82,10 @@ export function usageFor(db: DB, category: BikeCategory): Usage {
 function unassignedSince(db: DB, bike: Bike, since: string | null): number {
   if (bike.category === 'indoor' || since === null) return 0;
   return (
-    stmt(db, `SELECT COUNT(*) AS n FROM rides WHERE bike_type IS NULL AND ${ride_time} > ?`).get(
-      since
-    ) as { n: number }
+    stmt(
+      db,
+      `SELECT COUNT(*) AS n FROM rides WHERE bike_type IS NULL AND indoor = 0 AND ${ride_time} > ?`
+    ).get(since) as { n: number }
   ).n;
 }
 

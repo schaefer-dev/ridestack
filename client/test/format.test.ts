@@ -233,9 +233,11 @@ describe('bike filter toggles', () => {
   it('starts with everything on and returns to null when all are on again', () => {
     expect(bikeFilterIncludes(null, 'gravel')).toBe(true);
     const noGravel = toggleBikeFilter(null, 'gravel');
-    expect(noGravel).toEqual(['road', 'mtb', 'unassigned']);
+    expect(noGravel).toEqual(['road', 'mtb', 'indoor', 'unassigned']);
     expect(bikeFilterIncludes(noGravel, 'gravel')).toBe(false);
     expect(toggleBikeFilter(noGravel, 'gravel')).toBeNull();
+    // Hidden chips (no indoor rides, no unassigned rides) stay out of the filter.
+    expect(toggleBikeFilter(null, 'gravel', ['road', 'gravel', 'mtb'])).toEqual(['road', 'mtb']);
   });
 
   it('keeps canonical order and never turns off the last visible type', () => {

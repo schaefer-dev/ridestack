@@ -275,10 +275,11 @@ export function RideLine({ ride, showRoute = true }: { ride: Ride; showRoute?: b
   return (
     <>
       <span className="flex items-center gap-2">
-        <BikeDot type={ride.bike_type} />
+        <BikeDot type={ride.indoor === 1 ? 'indoor' : ride.bike_type} />
         <span className="truncate text-base font-medium text-fg">
           {ride.title ?? 'Untitled ride'}
         </span>
+        {ride.indoor === 1 && <span className="shrink-0 text-xs text-muted">Indoor</span>}
       </span>
       <Metrics
         className="mt-1 text-sm"

@@ -42,7 +42,7 @@ export function backfillPower(
   const candidates = db
     .prepare(
       `SELECT id, garmin_activity_id, hammerhead_activity_id FROM rides
-       WHERE avg_power_w IS NULL AND normalized_power_w IS NULL
+       WHERE indoor = 0 AND avg_power_w IS NULL AND normalized_power_w IS NULL
          AND (garmin_activity_id IS NOT NULL OR hammerhead_activity_id IS NOT NULL)`
     )
     .all() as Array<{

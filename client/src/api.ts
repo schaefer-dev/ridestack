@@ -32,6 +32,8 @@ export interface Ride {
   route_similarity: number | null;
   route_direction: 'forward' | 'reverse' | null;
   route_assignment: 'auto' | 'manual' | null;
+  /** 1 for Garmin indoor/virtual rides (no track, elevation or route), 0 for outdoor rides. */
+  indoor: number;
   created_at: string;
 }
 
@@ -111,7 +113,7 @@ export interface Stats {
     total: number;
     total_distance_km: number;
     total_elevation_m: number;
-    by_type: Record<BikeType | 'unassigned', number>;
+    by_type: Record<BikeType | 'indoor' | 'unassigned', number>;
   };
   routes: { total: number; repeated: number };
   sections: { total: number; by_rating: Record<Rating, number> };

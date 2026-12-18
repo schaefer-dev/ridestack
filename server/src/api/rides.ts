@@ -186,7 +186,11 @@ export function ridesRouter(ctx: AppContext): Router {
   const update = (req: import('express').Request, res: import('express').Response) => {
     const { id } = parse(idParam, req.params);
     const body = parse(updateBody, req.body);
-    if (!rides.getRide(db, id)) throw new NotFoundError('Ride not found');
+    const ride = rides.getRide(db, id);
+    if (!ride) throw new NotFoundError('Ride not found');
+    if (ride.indoor === 1 && body.bike_type !== undefined) {
+      throw new BadRequestError('Indoor rides always count towards the indoor bike');
+    }
     rides.updateRide(db, id, { title: body.title, notes: body.notes, bikeType: body.bike_type });
     res.json(rides.getRide(db, id));
   };

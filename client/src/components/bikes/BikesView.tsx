@@ -20,7 +20,6 @@ import { useToast } from '../Toast';
 import { Button, IconButton } from '../ui/Button';
 import { useConfirm } from '../ui/Confirm';
 import { cx } from '../ui/cx';
-import { Dialog } from '../ui/Dialog';
 import { inputClass, Select } from '../ui/fields';
 import { Figure } from '../ui/Metrics';
 import { EmptyState, SkeletonRows } from '../ui/states';
@@ -50,7 +49,7 @@ function useBikeMutation<A>(fn: (args: A) => Promise<unknown>, failure: string, 
 }
 
 /** Chain wax and wear per bike; reminders also go to the task feed (server/src/maintenance/task-feed.md). */
-export default function BikesDialog({ onClose }: { onClose(): void }) {
+export default function BikesView() {
   const { data: bikes, isLoading } = useQuery({ queryKey: qk.bikes(), queryFn: getBikes });
   const [adding, setAdding] = useState(false);
   const active = bikes?.filter((b) => !b.retired_at) ?? [];
@@ -58,41 +57,38 @@ export default function BikesDialog({ onClose }: { onClose(): void }) {
   const free = BIKE_CATEGORIES.filter((c) => !active.some((b) => b.category === c));
 
   return (
-    <Dialog
-      title="Bikes & chains"
-      onClose={onClose}
-      className="max-w-xl"
-      footer={
-        !adding &&
-        free.length > 0 && (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="flex-1 overflow-y-auto p-3">
+        {isLoading && <SkeletonRows rows={4} />}
+        {adding && <BikeForm categories={free} onDone={() => setAdding(false)} />}
+        {bikes && active.length === 0 && !adding && (
+          <EmptyState>
+            Add a bike per ride type to track drip-wax life and chain wear. Reminders show up here
+            and in the task feed.
+          </EmptyState>
+        )}
+        <div className="space-y-3">
+          {active.map((b) => (
+            <BikeCard key={b.id} bike={b} />
+          ))}
+        </div>
+        {retired.length > 0 && (
+          <div className="mt-4 space-y-1">
+            <h3 className="text-2xs font-semibold tracking-wide text-faint uppercase">Retired</h3>
+            {retired.map((b) => (
+              <RetiredRow key={b.id} bike={b} />
+            ))}
+          </div>
+        )}
+      </div>
+      {!adding && free.length > 0 && (
+        <div className="border-t border-line p-3">
           <Button size="sm" icon={<Plus className="size-3.5" />} onClick={() => setAdding(true)}>
             Add bike
           </Button>
-        )
-      }
-    >
-      {isLoading && <SkeletonRows rows={4} />}
-      {adding && <BikeForm categories={free} onDone={() => setAdding(false)} />}
-      {bikes && active.length === 0 && !adding && (
-        <EmptyState>
-          Add a bike per ride type to track drip-wax life and chain wear. Reminders show up here and
-          in the task feed.
-        </EmptyState>
-      )}
-      <div className="space-y-3">
-        {active.map((b) => (
-          <BikeCard key={b.id} bike={b} />
-        ))}
-      </div>
-      {retired.length > 0 && (
-        <div className="mt-4 space-y-1">
-          <h3 className="text-2xs font-semibold tracking-wide text-faint uppercase">Retired</h3>
-          {retired.map((b) => (
-            <RetiredRow key={b.id} bike={b} />
-          ))}
         </div>
       )}
-    </Dialog>
+    </div>
   );
 }
 
@@ -112,7 +108,7 @@ function RetiredRow({ bike }: { bike: Bike }) {
   );
 }
 
-function CategoryDot({ category }: { category: BikeCategory }) {
+export function CategoryDot({ category }: { category: BikeCategory }) {
   return (
     <span
       aria-hidden
@@ -132,21 +128,23 @@ function BikeCard({ bike }: { bike: Bike }) {
   return (
     <section
       aria-label={bike.name}
-      className="rounded-md border border-line bg-raised/40 px-4 py-3"
+      className="rounded-md border border-line bg-raised/40 px-3 py-3"
     >
       <div className="flex items-center gap-2">
         <CategoryDot category={bike.category} />
         <h3 className="min-w-0 flex-1 truncate font-semibold">{bike.name}</h3>
-        <span className="text-2xs text-faint">{CATEGORY[bike.category].label}</span>
+        <span className="min-w-0 truncate text-2xs text-faint">
+          {CATEGORY[bike.category].label}
+        </span>
         <Button size="sm" variant="ghost" onClick={() => setForm(form === 'edit' ? null : 'edit')}>
           Edit
         </Button>
       </div>
 
       <div className="mt-3">
-        <div className="flex items-baseline justify-between text-xs">
-          <span className="text-muted">Wax</span>
-          <span className="tnum text-muted">
+        <div className="flex items-baseline justify-between gap-2 text-xs">
+          <span className="shrink-0 text-muted">Wax</span>
+          <span className="tnum min-w-0 text-right text-muted">
             {wax.km == null ? (
               'no wax logged yet'
             ) : (
@@ -169,7 +167,7 @@ function BikeCard({ bike }: { bike: Bike }) {
         </div>
       </div>
 
-      <dl className="mt-3 grid grid-cols-3 gap-3">
+      <dl className="mt-3 grid grid-cols-3 gap-2">
         <Figure label="Chain" value={km(chain.km)} />
         <Figure
           label="Last reading"
@@ -186,7 +184,7 @@ function BikeCard({ bike }: { bike: Bike }) {
           {bike.open_tasks.map((t) => (
             <li key={t.id} className="flex items-center gap-2 text-sm text-warn">
               <span aria-hidden className="size-1.5 rounded-full bg-warn" />
-              {t.title.replace(` – ${bike.name}`, '')}
+              <span className="min-w-0">{t.title.replace(` – ${bike.name}`, '')}</span>
             </li>
           ))}
         </ul>
@@ -245,8 +243,8 @@ function FormBox({
   };
   return (
     <form onSubmit={submit} className="mt-3 rounded-md border border-line bg-panel p-3">
-      <div className="grid grid-cols-2 gap-3">{children}</div>
-      <div className="mt-3 flex justify-end gap-2">{actions}</div>
+      <div className="grid grid-cols-1 gap-2.5">{children}</div>
+      <div className="mt-3 flex flex-wrap justify-end gap-2">{actions}</div>
     </form>
   );
 }

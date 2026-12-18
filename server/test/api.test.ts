@@ -1,5 +1,6 @@
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
+import { recordIndoorRide } from '../src/garmin/sync.ts';
 import { buildFit } from './helpers/fit.ts';
 import { testApp } from './helpers/context.ts';
 import {
@@ -123,6 +124,66 @@ describe('rides API', () => {
       true,
     ]);
     expect((await request(app).get('/api/rides')).body).toHaveLength(0);
+  });
+
+  it('lists indoor rides, counts them in totals, filters them and keeps them off the map', async () => {
+    const { app, ctx } = await testApp();
+    recordIndoorRide(ctx.db, {
+      activityId: 99,
+      activityName: 'Zwift spin',
+      startTimeGMT: '2026-11-20 18:00:00',
+      activityType: { typeKey: 'virtual_ride' },
+      distance: 42_000,
+      elapsedDuration: 3600,
+    });
+    const list = (await request(app).get('/api/rides')).body;
+    expect(list).toHaveLength(1);
+    expect(list[0]).toMatchObject({
+      id: 'indoor-99',
+      title: 'Zwift spin',
+      indoor: 1,
+      bike_type: null,
+      distance_km: 42,
+      duration_s: 3600,
+      elevation_gain_m: null,
+      route_id: null,
+    });
+    expect((await request(app).get('/api/rides?bike_type=indoor')).body).toHaveLength(1);
+    expect((await request(app).get('/api/rides?bike_type=indoor,road')).body).toHaveLength(1);
+    expect((await request(app).get('/api/rides?bike_type=road')).body).toHaveLength(0);
+    expect((await request(app).get('/api/rides?bike_type=unassigned')).body).toHaveLength(0);
+    expect((await request(app).get('/api/routes')).body).toHaveLength(0);
+    expect((await request(app).get('/api/heatmap')).body).toEqual([]);
+    expect((await request(app).get('/api/heatmap/tracks')).body).toEqual([]);
+
+    const detail = await request(app).get('/api/rides/indoor-99');
+    expect(detail.body).toMatchObject({ track: [], elevation: [], devices: [], sections: [] });
+    expect(
+      (await request(app).patch('/api/rides/indoor-99').send({ bike_type: 'road' })).status
+    ).toBe(400);
+    const renamed = await request(app).patch('/api/rides/indoor-99').send({ title: 'Friday spin' });
+    expect(renamed.body).toMatchObject({ title: 'Friday spin', indoor: 1 });
+    expect((await request(app).delete('/api/rides/indoor-99')).status).toBe(200);
+    expect((await request(app).get('/api/rides')).body).toHaveLength(0);
+  });
+
+  it('counts indoor rides in the stats totals', async () => {
+    const { app, ctx } = await testApp();
+    recordIndoorRide(ctx.db, {
+      activityId: 7,
+      activityName: 'Trainer',
+      startTimeGMT: '2026-11-20 18:00:00',
+      activityType: { typeKey: 'indoor_cycling' },
+      distance: 30_000,
+      elapsedDuration: 1800,
+    });
+    await upload(app, [[gpxFile(LOOP, 0), 'a.gpx']], { bike_type: 'road' });
+    const stats = (await request(app).get('/api/heatmap/stats')).body;
+    expect(stats.rides).toMatchObject({
+      total: 2,
+      by_type: { road: 1, indoor: 1, unassigned: 0 },
+    });
+    expect(stats.routes).toEqual({ total: 1, repeated: 0 });
   });
 
   it('rejects bad uploads with 400 instead of 500', async () => {

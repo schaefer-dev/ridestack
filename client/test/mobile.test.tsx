@@ -5,7 +5,13 @@ import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Ride, RideDetail, RouteDetail, RouteSummary } from '../src/api';
 import { ToastProvider } from '../src/components/Toast';
-import { rideEntries, routeEntries, tabEntries, DEFAULT_FILTERS } from '../src/mobile/entries';
+import {
+  entryPreview,
+  rideEntries,
+  routeEntries,
+  tabEntries,
+  DEFAULT_FILTERS,
+} from '../src/mobile/entries';
 import { snapDetent } from '../src/mobile/sheet';
 import { resolveUiOverride, useUiMode } from '../src/uiMode';
 
@@ -94,6 +100,7 @@ const ride = (over: Partial<Ride>): Ride => ({
   route_similarity: 1,
   route_direction: 'forward',
   route_assignment: 'auto',
+  indoor: 0,
   created_at: '2025-06-01',
   ...over,
 });
@@ -161,6 +168,16 @@ describe('mobile lists', () => {
     expect(rideEntries(rides, { ...DEFAULT_FILTERS, search: 'see' }).map((e) => e.key)).toEqual([
       'a',
     ]);
+  });
+
+  it('lists indoor rides but does not preview them on the map', () => {
+    const indoor = ride({ id: 'indoor-1', indoor: 1, bike_type: null, route_id: null });
+    expect(rideEntries([indoor], DEFAULT_FILTERS).map((e) => e.key)).toEqual(['indoor-1']);
+    expect(entryPreview({ kind: 'ride', key: 'indoor-1', ride: indoor })).toBeNull();
+    expect(entryPreview({ kind: 'ride', key: 'ride-1', ride: ride({}) })).toEqual({
+      kind: 'ride',
+      id: 'ride-1',
+    });
   });
 
   it('snaps the sheet to the nearest height, or one step on a flick', () => {

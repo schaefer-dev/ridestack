@@ -134,19 +134,24 @@ function DeckCard({
     return (
       <>
         <span className="tnum flex items-center gap-2 text-xs text-muted">
-          <BikeDot type={r.bike_type} />
+          <BikeDot type={r.indoor === 1 ? 'indoor' : r.bike_type} />
           {formatDate(r.date ?? r.start_time, { weekday: true })}
+          {r.indoor === 1 && ' · Indoor'}
         </span>
         <span className="mt-1.5 line-clamp-2 text-lg font-semibold text-fg">
           {r.title ?? 'Untitled ride'}
         </span>
         <Metrics
           className="mt-auto text-sm"
-          items={[
-            formatKm(r.distance_km),
-            formatElevation(r.elevation_gain_m),
-            formatDuration(r.moving_time_s ?? r.duration_s),
-          ]}
+          items={
+            r.indoor === 1
+              ? [formatKm(r.distance_km), formatDuration(r.duration_s)]
+              : [
+                  formatKm(r.distance_km),
+                  formatElevation(r.elevation_gain_m),
+                  formatDuration(r.moving_time_s ?? r.duration_s),
+                ]
+          }
         />
       </>
     );

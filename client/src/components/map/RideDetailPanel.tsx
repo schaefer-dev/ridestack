@@ -41,6 +41,7 @@ export default function RideDetailPanel({
   const devices = useMemo(() => deviceNames(ride.devices), [ride.devices]);
   const seconds = ride.moving_time_s ?? ride.duration_s;
   const hasPower = ride.avg_power_w != null || ride.normalized_power_w != null;
+  const indoor = ride.indoor === 1;
 
   return (
     <aside
@@ -51,8 +52,9 @@ export default function RideDetailPanel({
         <div className="min-w-0 flex-1">
           <h2 className="line-clamp-2 text-base font-semibold">{ride.title ?? 'Untitled ride'}</h2>
           <div className="tnum mt-0.5 flex items-center gap-2 text-xs text-muted">
-            {formatDate(ride.date, { weekday: true })} {formatTime(ride.start_time)}
-            <BikeChip type={ride.bike_type} />
+            {formatDate(ride.date ?? ride.start_time, { weekday: true })}{' '}
+            {formatTime(ride.start_time)}
+            <BikeChip type={indoor ? 'indoor' : ride.bike_type} />
           </div>
         </div>
         <IconButton label="Close ride" onClick={onClose} className="-mr-2">
@@ -60,10 +62,12 @@ export default function RideDetailPanel({
         </IconButton>
       </div>
 
-      <dl className="grid grid-cols-4 gap-2 px-4 pt-3">
+      <dl
+        className={indoor ? 'grid grid-cols-3 gap-2 px-4 pt-3' : 'grid grid-cols-4 gap-2 px-4 pt-3'}
+      >
         <Figure label="Distance" value={formatKm(ride.distance_km)} />
         <Figure label="Time" value={formatDuration(seconds) || '–'} />
-        <Figure label="Climb" value={formatElevation(ride.elevation_gain_m)} />
+        {!indoor && <Figure label="Climb" value={formatElevation(ride.elevation_gain_m)} />}
         <Figure label="Speed" value={formatSpeed(ride.distance_km, seconds) || '–'} />
         {hasPower && (
           <>
@@ -72,6 +76,9 @@ export default function RideDetailPanel({
           </>
         )}
       </dl>
+      {indoor && (
+        <p className="px-4 pt-3 text-xs text-faint">Indoor ride — no map track or elevation.</p>
+      )}
 
       {profile.length > 1 && (
         <div className="px-4 pt-4">
@@ -100,27 +107,29 @@ export default function RideDetailPanel({
         </div>
       )}
 
-      <div className="mt-3 flex gap-2 border-t border-line px-4 py-3">
-        <Button
-          size="sm"
-          icon={<SquarePen aria-hidden className="size-3.5" />}
-          onClick={onRateSection}
-        >
-          Rate section
-        </Button>
-        {showRouteAction && ride.route_id && (
+      {!indoor && (
+        <div className="mt-3 flex gap-2 border-t border-line px-4 py-3">
           <Button
             size="sm"
-            variant="ghost"
-            className="min-w-0"
-            icon={<RouteIcon aria-hidden className="size-3.5" />}
-            onClick={() => onShowRoute(ride.route_id!)}
-            title={ride.route_name ? `Show route "${ride.route_name}"` : 'Show route'}
+            icon={<SquarePen aria-hidden className="size-3.5" />}
+            onClick={onRateSection}
           >
-            Show route
+            Rate section
           </Button>
-        )}
-      </div>
+          {showRouteAction && ride.route_id && (
+            <Button
+              size="sm"
+              variant="ghost"
+              className="min-w-0"
+              icon={<RouteIcon aria-hidden className="size-3.5" />}
+              onClick={() => onShowRoute(ride.route_id!)}
+              title={ride.route_name ? `Show route "${ride.route_name}"` : 'Show route'}
+            >
+              Show route
+            </Button>
+          )}
+        </div>
+      )}
     </aside>
   );
 }

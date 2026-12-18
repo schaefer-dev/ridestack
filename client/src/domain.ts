@@ -9,7 +9,14 @@ export const BIKE: Record<BikeType, { label: string; color: string }> = {
   gravel: { label: 'Gravel', color: '#f59e0b' },
   mtb: { label: 'MTB', color: '#4ade80' },
 };
+/** Indoor rides have no GPS track; their colour matches the indoor bike category. */
+export const INDOOR_BIKE = { label: 'Indoor', color: '#a78bfa' } as const;
 export const UNASSIGNED_COLOR = '#8b93a7';
+
+export function bikeLabel(type: BikeType | 'indoor' | null | undefined): string {
+  if (type === 'indoor') return INDOOR_BIKE.label;
+  return type ? BIKE[type].label : 'Unassigned';
+}
 
 /** Brand heat ramp (Ridestack icon), from rarely to often ridden. */
 export const HEAT_RAMP = ['#22d3ee', '#a3e635', '#facc15', '#fb923c', '#ef4444'] as const;
@@ -72,6 +79,7 @@ export const SURFACE_TAGS = [
 ] as const;
 
 export function bikeColor(bikeType: string | null | undefined): string {
+  if (bikeType === 'indoor') return INDOOR_BIKE.color;
   return bikeType && bikeType in BIKE ? BIKE[bikeType as BikeType].color : UNASSIGNED_COLOR;
 }
 
@@ -99,9 +107,13 @@ export function parseRouteRating(name: string | null | undefined): RouteRating |
   };
 }
 
-/** What the bike filter toggles: each bike type, plus rides without one. */
-export type BikeFilterValue = BikeType | 'unassigned';
-export const BIKE_FILTER_VALUES: readonly BikeFilterValue[] = [...BIKE_TYPES, 'unassigned'];
+/** What the bike filter toggles: each bike type, indoor rides, plus rides without one. */
+export type BikeFilterValue = BikeType | 'indoor' | 'unassigned';
+export const BIKE_FILTER_VALUES: readonly BikeFilterValue[] = [
+  ...BIKE_TYPES,
+  'indoor',
+  'unassigned',
+];
 
 /** The bike types shown, in canonical order; `null` = all of them (no filter sent). */
 export type BikeFilter = readonly BikeFilterValue[] | null;
@@ -119,7 +131,7 @@ export function toggleBikeFilter(
   value: BikeFilterValue,
   visible: readonly BikeFilterValue[] = BIKE_FILTER_VALUES
 ): BikeFilter {
-  const on = new Set(filter ?? BIKE_FILTER_VALUES);
+  const on = new Set(filter ?? visible);
   if (on.has(value)) on.delete(value);
   else on.add(value);
   if (!visible.some((v) => on.has(v))) return filter;

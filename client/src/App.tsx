@@ -1,7 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { lazy, Suspense, useCallback, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import type { BikeFilter } from './api';
-import BikesDialog from './components/bikes/BikesDialog';
 import ImportModal from './components/ImportModal';
 import Sidebar from './components/Sidebar';
 import { ConfirmProvider } from './components/ui/Confirm';
@@ -48,7 +47,7 @@ export interface Selection {
   rideId: string | null;
 }
 
-export type SidebarTab = 'routes' | 'favorites' | 'rides' | 'suggestions';
+export type SidebarTab = 'routes' | 'favorites' | 'rides' | 'bikes' | 'suggestions';
 
 export default function App() {
   const mode = useUiMode();
@@ -75,10 +74,9 @@ function DesktopApp() {
   const [selection, setSelection] = useState<Selection>({ routeId: null, rideId: null });
   const [tab, setTab] = usePersistentState<SidebarTab>('sidebar-tab', 'routes');
   const [showImport, setShowImport] = useState(false);
-  // Links from todos (task feed) open the bikes dialog via #bikes.
-  const [showBikes, setShowBikes] = useState(() => window.location.hash === '#bikes');
-  const closeBikes = useCallback(() => {
-    setShowBikes(false);
+  // Links from todos (task feed) open the Bikes tab via #bikes.
+  const [hashBikes, setHashBikes] = useState(() => window.location.hash === '#bikes');
+  useEffect(() => {
     if (window.location.hash === '#bikes') {
       history.replaceState(null, '', window.location.pathname + window.location.search);
     }
@@ -111,6 +109,7 @@ function DesktopApp() {
   const changeTab = useCallback(
     (t: SidebarTab) => {
       clearPreview();
+      setHashBikes(false);
       setTab(t);
     },
     [clearPreview, setTab]
@@ -130,7 +129,7 @@ function DesktopApp() {
     <div className="flex h-screen min-w-[900px] bg-canvas">
       <PreviewProvider value={previewControls}>
         <Sidebar
-          tab={tab}
+          tab={hashBikes ? 'bikes' : tab}
           onTabChange={changeTab}
           selection={selection}
           onSelectRide={selectRide}
@@ -139,7 +138,6 @@ function DesktopApp() {
           bikeFilter={bikeFilter}
           onBikeFilterChange={setBikeFilter}
           onImportClick={() => setShowImport(true)}
-          onBikesClick={() => setShowBikes(true)}
         />
       </PreviewProvider>
       <main className="relative min-w-0 flex-1">
@@ -155,7 +153,6 @@ function DesktopApp() {
         />
       </main>
       {showImport && <ImportModal onClose={() => setShowImport(false)} />}
-      {showBikes && <BikesDialog onClose={closeBikes} />}
     </div>
   );
 }

@@ -203,7 +203,7 @@ describe('Garmin sync', () => {
     const first = await sync.run();
     expect(first).toMatchObject({ imported: 3, skipped: 2, failed: 0, linked: 0 });
 
-    const rides = listRides(ctx.db);
+    const rides = listRides(ctx.db).filter((r) => r.indoor === 0);
     expect(rides.map((r) => [r.garmin_activity_id, r.bike_type, r.source])).toEqual([
       [5, null, 'garmin'],
       [4, 'gravel', 'garmin'],
@@ -216,9 +216,22 @@ describe('Garmin sync', () => {
       expect.arrayContaining([expect.objectContaining({ serial_number: 987654 })])
     );
     expect(fs.readdirSync(fitDir).sort()).toEqual(['1.fit', '4.fit', '5.fit']);
-    // Indoor rides are not imported, but their summary counts towards the indoor bike's chain.
-    expect(ctx.db.prepare(`SELECT garmin_activity_id, type_key FROM indoor_rides`).all()).toEqual([
-      { garmin_activity_id: 2, type_key: 'indoor_cycling' },
+    // Indoor rides have no GPS track but are listed as indoor rides and count towards the indoor bike.
+    expect(
+      ctx.db
+        .prepare(
+          `SELECT id, title, indoor, bike_type, activity_type, garmin_activity_id FROM rides WHERE indoor = 1`
+        )
+        .all()
+    ).toEqual([
+      {
+        id: 'indoor-2',
+        title: 'Saarbrücken Radfahren',
+        indoor: 1,
+        bike_type: null,
+        activity_type: 'indoor_cycling',
+        garmin_activity_id: 2,
+      },
     ]);
 
     api.downloads = [];
@@ -227,10 +240,12 @@ describe('Garmin sync', () => {
     expect(api.downloads).toEqual([]);
     expect(lastSyncRuns(ctx.db)[0]).toMatchObject({ status: 'success', imported: 0 });
 
-    ctx.db.exec(`DELETE FROM indoor_rides`);
+    ctx.db.exec(`DELETE FROM rides WHERE indoor = 1`);
     expect(await sync.backfillIndoor()).toEqual({ seen: 5, indoor: 1 });
     expect(api.downloads).toEqual([]);
-    expect(ctx.db.prepare(`SELECT COUNT(*) AS n FROM indoor_rides`).get()).toEqual({ n: 1 });
+    expect(ctx.db.prepare(`SELECT COUNT(*) AS n FROM rides WHERE indoor = 1`).get()).toEqual({
+      n: 1,
+    });
   });
 
   it('takes the bike type from the activity type, then sensor rules, then the default', async () => {

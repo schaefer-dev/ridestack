@@ -135,7 +135,7 @@ export class GarminSync {
         seen++;
         const decision = decideGarminType(a.activityType?.typeKey);
         if (decision.action === 'skip' && decision.indoor) {
-          recordIndoorRide(db, a);
+          recordIndoorRide(db, a, (ms) => this.#deps.importer.localDate(ms));
           indoor++;
         }
       }
@@ -198,7 +198,7 @@ export class GarminSync {
       if (dryRun) plan('skip', decision.reason);
       else {
         this.#record(a, 'skipped', decision.reason, null);
-        if (decision.indoor) recordIndoorRide(db, a);
+        if (decision.indoor) recordIndoorRide(db, a, (ms) => this.#deps.importer.localDate(ms));
       }
       return;
     }
@@ -308,21 +308,37 @@ export class GarminSync {
   }
 }
 
-/** Distance and duration of an indoor ride, from the list summary (the FIT has no GPS anyway). */
-export function recordIndoorRide(db: DB, a: GarminActivitySummary): void {
+/**
+ * Distance and duration of an indoor ride, from the list summary (the FIT has no GPS anyway).
+ * Stored as a row in `rides` flagged `indoor = 1`: listed under Rides, never on map or routes.
+ */
+export function recordIndoorRide(
+  db: DB,
+  a: GarminActivitySummary,
+  localDate = (ms: number) => new Date(ms).toISOString().slice(0, 10)
+): void {
+  const startMs = parseGarminGmt(a.startTimeGMT);
   stmt(
     db,
-    `INSERT INTO indoor_rides (garmin_activity_id, start_time, name, type_key, distance_km, duration_s)
-     VALUES (@id, @start, @name, @type, @distance, @duration)
-     ON CONFLICT(garmin_activity_id) DO UPDATE SET start_time = excluded.start_time,
-       name = excluded.name, type_key = excluded.type_key, distance_km = excluded.distance_km,
-       duration_s = excluded.duration_s`
+    `INSERT INTO rides (id, title, date, start_time, bike_type, bike_type_source, distance_km,
+       elevation_gain_m, duration_s, moving_time_s, avg_power_w, normalized_power_w, source,
+       activity_type, garmin_activity_id, indoor)
+     VALUES (@id, @title, @date, @start, NULL, NULL, @distance, NULL, @duration, NULL, NULL, NULL,
+       'garmin', @type, @garminId, 1)
+     ON CONFLICT(garmin_activity_id) WHERE garmin_activity_id IS NOT NULL DO UPDATE SET
+       start_time = excluded.start_time, date = excluded.date,
+       distance_km = excluded.distance_km, duration_s = excluded.duration_s,
+       activity_type = excluded.activity_type,
+       title = COALESCE(rides.title, excluded.title)
+     WHERE rides.indoor = 1`
   ).run({
-    id: a.activityId,
-    start: new Date(parseGarminGmt(a.startTimeGMT)).toISOString(),
-    name: a.activityName,
-    type: a.activityType?.typeKey ?? null,
+    id: `indoor-${a.activityId}`,
+    title: a.activityName,
+    date: localDate(startMs),
+    start: new Date(startMs).toISOString(),
     distance: typeof a.distance === 'number' ? a.distance / 1000 : null,
     duration: a.elapsedDuration ?? a.duration ?? null,
+    type: a.activityType?.typeKey ?? null,
+    garminId: a.activityId,
   });
 }

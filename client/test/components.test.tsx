@@ -82,6 +82,7 @@ const ride = (over: Partial<Ride>): Ride => ({
   route_similarity: 1,
   route_direction: 'forward',
   route_assignment: 'auto',
+  indoor: 0,
   created_at: '2025-06-01',
   ...over,
 });
@@ -117,6 +118,15 @@ describe('RideDetailPanel', () => {
     show(detail({}));
     expect(screen.getByText('Speed')).toBeInTheDocument();
     expect(screen.queryByText('Avg power')).not.toBeInTheDocument();
+  });
+
+  it('shows indoor rides without climb, rate section or elevation', () => {
+    show(detail({ indoor: 1, bike_type: null, route_id: null, elevation_gain_m: null }));
+    const panel = screen.getByRole('complementary', { name: 'Selected ride' });
+    expect(within(panel).getByText('Indoor')).toBeInTheDocument();
+    expect(within(panel).queryByText('Climb')).not.toBeInTheDocument();
+    expect(within(panel).queryByRole('button', { name: /Rate section/ })).not.toBeInTheDocument();
+    expect(within(panel).getByText(/Indoor ride/)).toBeInTheDocument();
   });
 });
 

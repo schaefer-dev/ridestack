@@ -74,8 +74,10 @@ cloud account or subscription, and a Raspberry Pi is enough to run it.
 **Bikes & chains**
 
 - **Drip-wax life and chain wear** per bike, from the km you rode since the last wax, checker
-  reading or chain change. One bike per ride type (road, gravel, MTB, indoor). Indoor and Zwift
-  rides from Garmin count towards the indoor bike, without showing up on the map.
+  reading or chain change. A dedicated Bikes tab and the always-visible garage strip in the sidebar
+  show wax life and chain wear at a glance. One bike per ride type (road, gravel, MTB, indoor).
+  Indoor and Zwift rides from Garmin appear under Rides (without a map track) and count towards the
+  indoor bike.
 - **Reminders** to wax at 80 % of the interval, to measure every 1000 km and to replace the chain
   at the wear limit. Intervals are set per bike.
 - **Task feed** for todo apps: reminders appear as todos, and completing a todo logs the service,

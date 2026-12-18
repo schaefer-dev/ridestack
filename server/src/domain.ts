@@ -22,22 +22,30 @@ export const SURFACE_TAGS = [
   'poor_surface',
 ] as const;
 
-/** A bike type, or 'unassigned' for rides without one: what the list/map filters accept. */
-export type BikeFilterValue = BikeType | 'unassigned';
+/**
+ * A bike type, 'indoor' for rides without GPS, or 'unassigned' for rides without one: what the
+ * list/map filters accept.
+ */
+export type BikeFilterValue = BikeType | 'indoor' | 'unassigned';
 
 /**
- * SQL for "bike type is one of `types`" on `column` ('unassigned' = NULL). No types means no
- * filter (empty sql).
+ * SQL for "bike type is one of `types`" on `column` ('unassigned' = NULL). `indoorColumn` names
+ * the rides.indoor flag when the queried table has it; without it indoor cannot match anything.
+ * No types means no filter (empty sql).
  */
 export function bikeTypeClause(
   column: string,
-  types: readonly BikeFilterValue[] | undefined
+  types: readonly BikeFilterValue[] | undefined,
+  indoorColumn?: string
 ): { sql: string; params: string[] } {
   if (!types?.length) return { sql: '', params: [] };
-  const named = types.filter((t): t is BikeType => t !== 'unassigned');
+  const named = types.filter((t): t is BikeType => t !== 'unassigned' && t !== 'indoor');
   const parts: string[] = [];
   if (named.length) parts.push(`${column} IN (${named.map(() => '?').join(', ')})`);
-  if (types.includes('unassigned')) parts.push(`${column} IS NULL`);
+  if (types.includes('indoor')) parts.push(indoorColumn ? `${indoorColumn} = 1` : '0');
+  if (types.includes('unassigned')) {
+    parts.push(indoorColumn ? `(${column} IS NULL AND ${indoorColumn} = 0)` : `${column} IS NULL`);
+  }
   return { sql: `(${parts.join(' OR ')})`, params: named };
 }
 

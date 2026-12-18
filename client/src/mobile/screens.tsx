@@ -195,12 +195,14 @@ export function RideScreen({
             <p className="tnum mt-1 flex items-center gap-2 text-sm text-muted">
               {formatDate(ride.date ?? ride.start_time, { weekday: true })}{' '}
               {formatTime(ride.start_time)}
-              <BikeChip type={ride.bike_type} />
+              <BikeChip type={ride.indoor === 1 ? 'indoor' : ride.bike_type} />
             </p>
             <dl className="mt-3 grid grid-cols-4 gap-2">
               <Figure label="Distance" value={formatKm(ride.distance_km)} />
               <Figure label="Time" value={formatDuration(seconds) || '–'} />
-              <Figure label="Climb" value={formatElevation(ride.elevation_gain_m)} />
+              {ride.indoor !== 1 && (
+                <Figure label="Climb" value={formatElevation(ride.elevation_gain_m)} />
+              )}
               <Figure label="Speed" value={formatSpeed(ride.distance_km, seconds) || '–'} />
             </dl>
           </>
@@ -210,6 +212,9 @@ export function RideScreen({
       {isError && <EmptyState tone="danger">Could not load this ride.</EmptyState>}
       {ride && (
         <div className="space-y-4 border-t border-line px-4 pt-4 pb-6">
+          {ride.indoor === 1 && (
+            <p className="text-sm text-muted">Indoor ride — no map track or elevation.</p>
+          )}
           {profile.length > 1 && (
             <div>
               <p className="mb-1 text-sm text-muted">

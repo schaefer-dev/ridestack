@@ -8,7 +8,7 @@ import { bikeTypeFilter, parse } from './http.ts';
 const filterQuery = z.object({ bike_type: bikeTypeFilter });
 
 function bikeWhere(types: readonly BikeFilterValue[] | undefined) {
-  const bike = bikeTypeClause('r.bike_type', types);
+  const bike = bikeTypeClause('r.bike_type', types, 'r.indoor');
   return { sql: bike.sql ? `WHERE ${bike.sql}` : '', params: bike.params };
 }
 
@@ -92,7 +92,8 @@ export function heatmapRouter(ctx: AppContext): Router {
            COUNT(CASE WHEN bike_type = 'road' THEN 1 END) AS road,
            COUNT(CASE WHEN bike_type = 'gravel' THEN 1 END) AS gravel,
            COUNT(CASE WHEN bike_type = 'mtb' THEN 1 END) AS mtb,
-           COUNT(CASE WHEN bike_type IS NULL THEN 1 END) AS unassigned
+           COUNT(CASE WHEN indoor = 1 THEN 1 END) AS indoor,
+           COUNT(CASE WHEN bike_type IS NULL AND indoor = 0 THEN 1 END) AS unassigned
          FROM rides`
       )
       .get() as Record<string, number | null>;
@@ -118,7 +119,13 @@ export function heatmapRouter(ctx: AppContext): Router {
         total: r.total,
         total_distance_km: Math.round(r.distance ?? 0),
         total_elevation_m: Math.round(r.elevation ?? 0),
-        by_type: { road: r.road, gravel: r.gravel, mtb: r.mtb, unassigned: r.unassigned },
+        by_type: {
+          road: r.road,
+          gravel: r.gravel,
+          mtb: r.mtb,
+          indoor: r.indoor,
+          unassigned: r.unassigned,
+        },
       },
       routes,
       sections: {

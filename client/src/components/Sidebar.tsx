@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { Bike, SlidersHorizontal, Upload } from 'lucide-react';
+import { SlidersHorizontal, Upload } from 'lucide-react';
 import { useMemo, useState, type ChangeEvent } from 'react';
 import type { Selection, SidebarTab } from '../App';
 import { getBikes, getRoutes, getStats, getSuggestions, type BikeFilter, type Stats } from '../api';
@@ -11,6 +11,8 @@ import {
   type BikeFilterValue,
 } from '../domain';
 import { qk } from '../queryKeys';
+import BikesView from './bikes/BikesView';
+import GarageStrip from './bikes/GarageStrip';
 import { countFavorites } from './sidebar/favorites';
 import FavoritesTab from './sidebar/FavoritesTab';
 import {
@@ -40,18 +42,21 @@ interface Props {
   bikeFilter: BikeFilter;
   onBikeFilterChange(filter: BikeFilter): void;
   onImportClick(): void;
-  onBikesClick(): void;
 }
 
 const TAB_LABEL: Record<SidebarTab, string> = {
   routes: 'Routes',
   favorites: 'Favorites',
   rides: 'Rides',
+  bikes: 'Bikes',
   suggestions: 'Suggestions',
 };
 
 export default function Sidebar(props: Props) {
   const { data: stats } = useQuery({ queryKey: qk.stats(), queryFn: getStats });
+  // Shared with the Bikes tab and the garage strip.
+  const { data: bikes } = useQuery({ queryKey: qk.bikes(), queryFn: getBikes });
+  const dueReminders = bikes?.reduce((n, b) => n + b.open_tasks.length, 0) ?? 0;
   // Same query the Suggestions tab uses by default, so the badge and the list agree.
   const { data: suggestions } = useQuery({
     queryKey: qk.suggestions(false),
@@ -79,6 +84,7 @@ export default function Sidebar(props: Props) {
     routes: stats?.routes.total,
     favorites: favoriteCount,
     rides: stats?.rides.total,
+    bikes: dueReminders > 0 ? dueReminders : undefined,
     suggestions: suggestions?.counts.strong,
   };
 
@@ -90,7 +96,6 @@ export default function Sidebar(props: Props) {
             <img src="/favicon.svg" alt="" className="size-7" />
             Ridestack
           </h1>
-          <BikesButton onClick={props.onBikesClick} />
           <SourcesButton />
           <Button
             size="sm"
@@ -101,6 +106,7 @@ export default function Sidebar(props: Props) {
           </Button>
         </div>
         {stats && <Totals stats={stats} />}
+        <GarageStrip onOpen={() => props.onTabChange('bikes')} />
         <SyncStatusPanel only="problems" />
         <div className="flex items-start gap-1">
           <BikeFilterChips
@@ -121,9 +127,9 @@ export default function Sidebar(props: Props) {
         className="flex overflow-x-auto border-b border-line px-1.5 [scrollbar-width:none]"
         role="tablist"
       >
-        {(['routes', 'favorites', 'rides', 'suggestions'] as const).map((t) => {
+        {(['routes', 'favorites', 'rides', 'bikes', 'suggestions'] as const).map((t) => {
           const selected = props.tab === t;
-          const highlight = t === 'suggestions' && (badge[t] ?? 0) > 0;
+          const highlight = (t === 'bikes' || t === 'suggestions') && (badge[t] ?? 0) > 0;
           return (
             <button
               key={t}
@@ -176,6 +182,8 @@ export default function Sidebar(props: Props) {
             onSelectRoute={props.onSelectRoute}
             onSelectRide={props.onSelectRide}
           />
+        ) : props.tab === 'bikes' ? (
+          <BikesView />
         ) : props.tab === 'suggestions' ? (
           <SuggestionsTab
             selectedRouteId={props.selection.routeId}
@@ -210,28 +218,6 @@ function Totals({ stats }: { stats: Stats }) {
         </span>
       ))}
     </div>
-  );
-}
-
-/** Chain maintenance; the badge counts open reminders (wax, measure, replace). */
-function BikesButton({ onClick }: { onClick(): void }) {
-  const { data: bikes } = useQuery({ queryKey: qk.bikes(), queryFn: getBikes });
-  const due = bikes?.reduce((n, b) => n + b.open_tasks.length, 0) ?? 0;
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-label={due ? `Bikes, ${due} reminder${due === 1 ? '' : 's'}` : 'Bikes'}
-      title="Bikes & chains"
-      className="inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-muted transition-colors hover:bg-raised hover:text-fg"
-    >
-      <Bike aria-hidden className="size-4" />
-      {due > 0 && (
-        <span className="tnum rounded-full bg-warn/20 px-1.5 text-2xs font-semibold text-warn">
-          {due}
-        </span>
-      )}
-    </button>
   );
 }
 
@@ -275,11 +261,12 @@ function BikeFilterChips({
   value: BikeFilter;
   onChange(filter: BikeFilter): void;
 }) {
-  // Unassigned is only offered while there are such rides.
+  // Indoor and unassigned are only offered while there are such rides.
+  const showIndoor = (stats?.rides.by_type.indoor ?? 0) > 0;
   const showUnassigned = (stats?.rides.by_type.unassigned ?? 0) > 0;
-  const visible: BikeFilterValue[] = showUnassigned
-    ? [...BIKE_TYPES, 'unassigned']
-    : [...BIKE_TYPES];
+  const visible: BikeFilterValue[] = [...BIKE_TYPES];
+  if (showIndoor) visible.push('indoor');
+  if (showUnassigned) visible.push('unassigned');
   const toggle = (v: BikeFilterValue) => onChange(toggleBikeFilter(value, v, visible));
   const count = (n: number | undefined) =>
     n === undefined ? null : (
@@ -301,6 +288,17 @@ function BikeFilterChips({
           {count(stats?.rides.by_type[t])}
         </ToggleChip>
       ))}
+      {showIndoor && (
+        <ToggleChip
+          pressed={bikeFilterIncludes(value, 'indoor')}
+          onClick={() => toggle('indoor')}
+          title="Indoor rides without GPS"
+        >
+          <BikeDot type="indoor" />
+          Indoor
+          {count(stats?.rides.by_type.indoor)}
+        </ToggleChip>
+      )}
       {showUnassigned && (
         <ToggleChip
           pressed={bikeFilterIncludes(value, 'unassigned')}

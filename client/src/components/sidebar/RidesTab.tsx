@@ -11,11 +11,18 @@ import {
   type Ride,
 } from '../../api';
 import type { BikeType } from '../../domain';
-import { formatDate, formatDuration, formatElevation, formatKm, formatTime } from '../../format';
+import {
+  formatDate,
+  formatDuration,
+  formatElevation,
+  formatKm,
+  formatSpeed,
+  formatTime,
+} from '../../format';
 import { usePreviewHandlers } from '../../preview';
 import { invalidateRideData, qk } from '../../queryKeys';
 import { useToast } from '../Toast';
-import { BikeSelect, RideCount, RouteName } from '../ui/badges';
+import { BikeChip, BikeSelect, RideCount, RouteName } from '../ui/badges';
 import { useConfirm } from '../ui/Confirm';
 import { cx } from '../ui/cx';
 import { inputClass, SearchInput } from '../ui/fields';
@@ -139,7 +146,8 @@ function RideCard({
   const confirm = useConfirm();
   const [editing, setEditing] = useState(false);
   const [title, setTitle] = useState(ride.title ?? '');
-  const preview = usePreviewHandlers({ kind: 'ride', id: ride.id });
+  const indoor = ride.indoor === 1;
+  const preview = usePreviewHandlers(indoor ? null : { kind: 'ride', id: ride.id });
 
   const update = useMutation({
     mutationFn: (patch: { title?: string; bike_type?: BikeType | null }) =>
@@ -166,7 +174,9 @@ function RideCard({
   const askDelete = async () => {
     const ok = await confirm({
       title: `Delete "${ride.title ?? 'this ride'}"?`,
-      message: 'Its rated sections are deleted too.',
+      message: indoor
+        ? 'It is removed from the rides list.'
+        : 'Its rated sections are deleted too.',
       confirmLabel: 'Delete ride',
       danger: true,
     });
@@ -212,11 +222,16 @@ function RideCard({
             </button>
           )}
           <div className="tnum text-xs text-faint">
-            {formatDate(ride.date, { weekday: true })} {formatTime(ride.start_time)}
+            {formatDate(ride.date ?? ride.start_time, { weekday: true })}{' '}
+            {formatTime(ride.start_time)}
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-0.5" onClick={(e) => e.stopPropagation()}>
-          <BikeSelect value={ride.bike_type} onChange={(v) => update.mutate({ bike_type: v })} />
+          {indoor ? (
+            <BikeChip type="indoor" />
+          ) : (
+            <BikeSelect value={ride.bike_type} onChange={(v) => update.mutate({ bike_type: v })} />
+          )}
           <Menu
             label="Ride actions"
             className="opacity-60 group-hover:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100"
@@ -242,8 +257,9 @@ function RideCard({
           className="shrink-0"
           items={[
             formatKm(ride.distance_km),
-            formatElevation(ride.elevation_gain_m),
+            indoor ? false : formatElevation(ride.elevation_gain_m),
             formatDuration(ride.moving_time_s ?? ride.duration_s),
+            indoor ? formatSpeed(ride.distance_km, ride.duration_s) : false,
           ]}
         />
         {ride.route_id && routeCount > 1 && (

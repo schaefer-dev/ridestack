@@ -37,12 +37,14 @@ export interface RideRow {
   route_similarity: number | null;
   route_direction: 'forward' | 'reverse' | null;
   route_assignment: 'auto' | 'manual' | null;
+  /** 1 for Garmin indoor/virtual rides (no track/geometry/route), 0 for outdoor rides. */
+  indoor: number;
   created_at: string;
 }
 
 export const RIDE_COLUMNS = `id, title, date, start_time, bike_type, bike_type_source, distance_km,
   elevation_gain_m, duration_s, moving_time_s, avg_power_w, normalized_power_w, notes, source, activity_type, garmin_activity_id,
-  hammerhead_activity_id, route_id, route_similarity, route_direction, route_assignment, created_at`;
+  hammerhead_activity_id, route_id, route_similarity, route_direction, route_assignment, indoor, created_at`;
 
 export interface NewRideRow {
   id: string;
@@ -88,7 +90,7 @@ export interface RideFilter {
 function filterSql(f: RideFilter, alias = 'rides'): { where: string; params: unknown[] } {
   const clauses: string[] = [];
   const params: unknown[] = [];
-  const bike = bikeTypeClause(`${alias}.bike_type`, f.bikeTypes);
+  const bike = bikeTypeClause(`${alias}.bike_type`, f.bikeTypes, `${alias}.indoor`);
   if (bike.sql) {
     clauses.push(bike.sql);
     params.push(...bike.params);
@@ -186,7 +188,7 @@ export function rideIdsNeedingGeometry(db: DB): string[] {
     stmt(
       db,
       `SELECT r.id FROM rides r LEFT JOIN ride_geometry g ON g.ride_id = r.id
-       WHERE g.ride_id IS NULL OR g.version < ?`
+       WHERE r.indoor = 0 AND (g.ride_id IS NULL OR g.version < ?)`
     ).all(GEOMETRY_VERSION) as Array<{ id: string }>
   ).map((r) => r.id);
 }

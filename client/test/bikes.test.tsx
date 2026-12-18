@@ -4,7 +4,8 @@ import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Bike } from '../src/api';
-import BikesDialog from '../src/components/bikes/BikesDialog';
+import BikesView from '../src/components/bikes/BikesView';
+import GarageStrip from '../src/components/bikes/GarageStrip';
 import { ToastProvider } from '../src/components/Toast';
 
 vi.mock('../src/api', async (importOriginal) => ({
@@ -61,7 +62,7 @@ const gravel: Bike = {
   events: [],
 };
 
-describe('BikesDialog', () => {
+describe('BikesView', () => {
   beforeEach(() => {
     vi.mocked(api.getBikes).mockResolvedValue([gravel]);
     vi.mocked(api.logMaintenance).mockResolvedValue(gravel);
@@ -69,7 +70,7 @@ describe('BikesDialog', () => {
   });
 
   it('shows wax use, chain figures, open reminders and uncounted rides', async () => {
-    render(<BikesDialog onClose={vi.fn()} />, { wrapper });
+    render(<BikesView />, { wrapper });
     const card = await screen.findByRole('region', { name: 'Gravel bike' });
     expect(within(card).getByRole('meter')).toHaveAttribute('aria-valuenow', '85');
     expect(within(card).getByText('170 km')).toBeInTheDocument();
@@ -80,7 +81,7 @@ describe('BikesDialog', () => {
 
   it('logs a checker reading', async () => {
     const user = userEvent.setup();
-    render(<BikesDialog onClose={vi.fn()} />, { wrapper });
+    render(<BikesView />, { wrapper });
     const card = await screen.findByRole('region', { name: 'Gravel bike' });
     await user.click(within(card).getByRole('button', { name: 'Measured…' }));
     await user.type(within(card).getByLabelText(/Checker reading/), '0,4');
@@ -91,9 +92,31 @@ describe('BikesDialog', () => {
     );
   });
 
+  it('shows the garage strip and opens the Bikes tab when clicked', async () => {
+    const user = userEvent.setup();
+    const onOpen = vi.fn();
+    render(<GarageStrip onOpen={onOpen} />, { wrapper });
+    const row = await screen.findByRole('button', { name: /Gravel bike/ });
+    expect(row).toHaveAccessibleName(/170 km of 200 km/);
+    expect(row).toHaveAccessibleName(/1,500 km/);
+    expect(row).toHaveTextContent('170/200');
+    expect(row).toHaveTextContent('chain 1500 km');
+    await user.click(row);
+    expect(onOpen).toHaveBeenCalledTimes(1);
+  });
+
+  it('prompts to add a bike when none are configured', async () => {
+    vi.mocked(api.getBikes).mockResolvedValue([]);
+    const user = userEvent.setup();
+    const onOpen = vi.fn();
+    render(<GarageStrip onOpen={onOpen} />, { wrapper });
+    await user.click(await screen.findByRole('button', { name: /Add a bike to track/ }));
+    expect(onOpen).toHaveBeenCalledTimes(1);
+  });
+
   it('adds a bike for a free ride type with the last wax date', async () => {
     const user = userEvent.setup();
-    render(<BikesDialog onClose={vi.fn()} />, { wrapper });
+    render(<BikesView />, { wrapper });
     await user.click(await screen.findByRole('button', { name: 'Add bike' }));
     await user.type(screen.getByLabelText('Name'), 'Zwift bike');
     await user.selectOptions(screen.getByLabelText('Counts'), 'indoor');

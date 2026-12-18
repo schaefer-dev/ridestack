@@ -169,6 +169,7 @@ export default function MobileApp() {
     for (const e of [entries[i - 1], entries[i + 1]]) {
       if (!e) continue;
       const p = entryPreview(e);
+      if (!p) continue;
       if (p.kind === 'route')
         void queryClient.prefetchQuery({ queryKey: qk.route(p.id), queryFn: () => getRoute(p.id) });
       else

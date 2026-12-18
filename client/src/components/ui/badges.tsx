@@ -3,6 +3,7 @@ import {
   BIKE,
   BIKE_TYPES,
   bikeColor,
+  bikeLabel,
   heatColor,
   parseRouteRating,
   type BikeType,
@@ -26,11 +27,11 @@ export function BikeDot({
 }
 
 /** Small read-only bike label. */
-export function BikeChip({ type }: { type: BikeType | null | undefined }) {
+export function BikeChip({ type }: { type: BikeType | 'indoor' | null | undefined }) {
   return (
     <span className="inline-flex shrink-0 items-center gap-1.5 rounded-sm bg-raised px-1.5 py-0.5 text-2xs font-medium text-muted">
       <BikeDot type={type} />
-      {type ? BIKE[type].label : 'Unassigned'}
+      {bikeLabel(type)}
     </span>
   );
 }
