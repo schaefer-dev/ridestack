@@ -1,14 +1,20 @@
-import type { Ride } from '../../api';
+import type { LatLngTuple, Ride } from '../../api';
 import { rideTitle } from '../../domain';
 import { formatDate, formatKm } from '../../format';
+import { SpotPicker } from '../SpotPicker';
 import { BikeChip, RouteName } from '../ui/badges';
 
 /** "N rides at this location" list shown when clicking the map. */
 export default function TrackInfoPopup({
   rides,
+  position,
+  snapM,
   onPreview,
 }: {
   rides: Ride[];
+  position: LatLngTuple;
+  /** How far the click may have missed the road. */
+  snapM: number;
   onPreview(ride: Ride): void;
 }) {
   const dated = rides
@@ -39,12 +45,22 @@ export default function TrackInfoPopup({
               <span className="tnum mt-0.5 flex min-w-0 gap-3 text-xs text-muted">
                 <span className="shrink-0">{formatDate(r.date, { weekday: true })}</span>
                 <span className="shrink-0">{formatKm(r.distance_km)}</span>
-                {r.route_name && <RouteName name={r.route_name} className="text-faint" />}
+                {r.route_name && (
+                  <RouteName
+                    name={r.route_name}
+                    stars={r.route_stars}
+                    surface={r.route_surface}
+                    className="text-faint"
+                  />
+                )}
               </span>
             </button>
           </li>
         ))}
       </ul>
+      <div className="mt-2 border-t border-line pt-2.5">
+        <SpotPicker point={position} snapM={snapM} />
+      </div>
     </div>
   );
 }

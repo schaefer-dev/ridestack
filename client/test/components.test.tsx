@@ -49,6 +49,8 @@ const summary = (over: Partial<RouteSummary>): RouteSummary => ({
   name: 'Waldrunde',
   name_source: 'title',
   reference_ride_id: 'ride-1',
+  stars: null,
+  surface: null,
   ride_count: 3,
   first_ridden: '2023-04-01',
   last_ridden: '2025-06-01T08:00:00.000Z',
@@ -93,14 +95,12 @@ describe('RideDetailPanel', () => {
     track: [],
     elevation: [],
     devices: [],
-    sections: [],
   });
   const show = (r: RideDetail) =>
     render(
       <RideDetailPanel
         ride={r}
         showRouteAction={false}
-        onRateSection={vi.fn()}
         onShowRoute={vi.fn()}
         onClose={vi.fn()}
         onHoverPoint={vi.fn()}
@@ -120,12 +120,11 @@ describe('RideDetailPanel', () => {
     expect(screen.queryByText('Avg power')).not.toBeInTheDocument();
   });
 
-  it('shows indoor rides without climb, rate section or elevation', () => {
+  it('shows indoor rides without climb or elevation', () => {
     show(detail({ indoor: 1, bike_type: null, route_id: null, elevation_gain_m: null }));
     const panel = screen.getByRole('complementary', { name: 'Selected ride' });
     expect(within(panel).getByText('Indoor')).toBeInTheDocument();
     expect(within(panel).queryByText('Climb')).not.toBeInTheDocument();
-    expect(within(panel).queryByRole('button', { name: /Rate section/ })).not.toBeInTheDocument();
     expect(within(panel).getByText(/Indoor ride/)).toBeInTheDocument();
   });
 });
@@ -389,7 +388,10 @@ describe('SuggestionsTab', () => {
     vi.mocked(api.getSuggestions).mockResolvedValue(suggestions);
     vi.mocked(api.acceptSuggestion).mockResolvedValue({ route_id: 'r9', name: '6SG Biotop' });
     const onSelectRoute = vi.fn();
-    render(<SuggestionsTab selectedRouteId={null} onSelectRoute={onSelectRoute} />, { wrapper });
+    render(
+      <SuggestionsTab selectedRouteId={null} onBack={vi.fn()} onSelectRoute={onSelectRoute} />,
+      { wrapper }
+    );
 
     expect(await screen.findByText('6SG Biotop Beeden shortcut 90k flach')).toBeInTheDocument();
     expect(screen.getByText(/ridden the same day it was planned/)).toBeInTheDocument();
@@ -414,7 +416,9 @@ describe('SuggestionsTab', () => {
       },
     });
     vi.mocked(api.rejectSuggestion).mockResolvedValue({});
-    render(<SuggestionsTab selectedRouteId={null} onSelectRoute={vi.fn()} />, { wrapper });
+    render(<SuggestionsTab selectedRouteId={null} onBack={vi.fn()} onSelectRoute={vi.fn()} />, {
+      wrapper,
+    });
     expect(await screen.findByText('Reconnect Hammerhead')).toHaveAttribute(
       'href',
       '/api/hammerhead/connect'

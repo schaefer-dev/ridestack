@@ -6,12 +6,12 @@ import Sidebar from './components/Sidebar';
 import { ConfirmProvider } from './components/ui/Confirm';
 import { ToastProvider } from './components/Toast';
 import MapView from './components/map/MapView';
-import { useAppLocation, type AppLocation, type AppTab } from './nav';
+import { isTab, useAppLocation, type AppLocation, type AppTab } from './nav';
 import { PreviewProvider, usePreviewState } from './preview';
 import { useUiMode } from './uiMode';
 import { usePersistentState } from './usePersistentState';
 
-/** The phone shell (view-only) is its own chunk; desktop never loads it. */
+/** The phone shell is its own chunk; desktop never loads it. */
 const MobileApp = lazy(() => import('./mobile/MobileApp.tsx'));
 
 const queryClient = new QueryClient({
@@ -25,7 +25,7 @@ export interface ViewSettings {
   showHeatmap: boolean;
   heatmapIntensity: number;
   heatmapOpacity: number;
-  showSections: boolean;
+  showSpots: boolean;
   showAllTracks: boolean;
   trackOpacity: number;
   mapSaturation: number;
@@ -36,7 +36,7 @@ const DEFAULT_VIEW: ViewSettings = {
   showHeatmap: true,
   heatmapIntensity: 50,
   heatmapOpacity: 0.8,
-  showSections: true,
+  showSpots: true,
   showAllTracks: false,
   trackOpacity: 0.85,
   mapSaturation: 100,
@@ -72,7 +72,7 @@ function DesktopApp() {
   const [bikeFilter, setBikeFilter] = useState<BikeFilter>(null);
   const [savedTab, setSavedTab] = usePersistentState<AppTab>('sidebar-tab', 'routes');
   const [location, navigate] = useAppLocation();
-  const tab = location.tab ?? savedTab;
+  const tab = location.tab ?? (isTab(savedTab) ? savedTab : 'routes');
   const { routeId, rideId } = location;
   const selection = useMemo<Selection>(() => ({ routeId, rideId }), [routeId, rideId]);
   const [showImport, setShowImport] = useState(false);
@@ -88,7 +88,7 @@ function DesktopApp() {
     (patch: Partial<AppLocation & { tab: AppTab }>) => {
       clearPreview();
       const next = { tab, routeId, rideId, ...patch };
-      setSavedTab(next.tab);
+      setSavedTab(next.tab === 'suggestions' ? 'routes' : next.tab);
       // Stepping through rides is one step back, not one per ride.
       const replace = !!rideId && !!next.rideId && next.routeId === routeId && next.tab === tab;
       navigate(next, { replace });

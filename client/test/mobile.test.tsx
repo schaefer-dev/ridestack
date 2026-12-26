@@ -28,9 +28,15 @@ vi.mock('../src/api', async (importOriginal) => ({
   moveRideToRoute: vi.fn(),
   renameRoute: vi.fn(),
   mergeRoutes: vi.fn(),
-  createSection: vi.fn(),
-  updateSection: vi.fn(),
-  deleteSection: vi.fn(),
+  getStats: vi.fn(),
+  getBikes: vi.fn(),
+  rateRoute: vi.fn(),
+  createSpot: vi.fn(),
+  logMaintenance: vi.fn(),
+  deleteSpot: vi.fn(),
+  createBike: vi.fn(),
+  updateBike: vi.fn(),
+  deleteMaintenance: vi.fn(),
   startSync: vi.fn(),
   importRides: vi.fn(),
   acceptSuggestion: vi.fn(),
@@ -44,15 +50,17 @@ vi.mock('../src/mobile/MobileMap', () => ({ default: () => null }));
 const api = await import('../src/api');
 const { default: MobileApp } = await import('../src/mobile/MobileApp');
 
+/** Desktop only. The phone may rate routes, mark spots and log bike services. */
 const MUTATIONS = [
   'updateRide',
   'deleteRide',
   'moveRideToRoute',
   'renameRoute',
   'mergeRoutes',
-  'createSection',
-  'updateSection',
-  'deleteSection',
+  'deleteSpot',
+  'createBike',
+  'updateBike',
+  'deleteMaintenance',
   'startSync',
   'importRides',
   'acceptSuggestion',
@@ -63,9 +71,11 @@ const MUTATIONS = [
 
 const summary = (over: Partial<RouteSummary>): RouteSummary => ({
   id: 'r1',
-  name: '5SG Waldrunde',
+  name: 'Waldrunde',
   name_source: 'user',
   reference_ride_id: 'ride-1',
+  stars: 5,
+  surface: 'gravel',
   ride_count: 2,
   first_ridden: '2024-04-01',
   last_ridden: '2025-06-01T08:00:00.000Z',
@@ -96,7 +106,7 @@ const ride = (over: Partial<Ride>): Ride => ({
   garmin_activity_id: 1,
   hammerhead_activity_id: null,
   route_id: 'r1',
-  route_name: '5SG Waldrunde',
+  route_name: 'Waldrunde',
   route_similarity: 1,
   route_direction: 'forward',
   route_assignment: 'auto',
@@ -106,10 +116,24 @@ const ride = (over: Partial<Ride>): Ride => ({
 });
 
 const routes = [
-  summary({ id: 'r3', name: '3SR Hügel', last_ridden: '2025-07-01' }),
+  summary({ id: 'r3', name: 'Hügel', stars: 3, surface: 'road', last_ridden: '2025-07-01' }),
   summary({}),
-  summary({ id: 'r2', name: 'Seerunde', ride_count: 1, reference_ride_id: 'ride-9' }),
-  summary({ id: 'r4', name: '6S Single', ride_count: 1, reference_ride_id: 'ride-4' }),
+  summary({
+    id: 'r2',
+    name: 'Seerunde',
+    stars: null,
+    surface: null,
+    ride_count: 1,
+    reference_ride_id: 'ride-9',
+  }),
+  summary({
+    id: 'r4',
+    name: 'Single',
+    stars: 6,
+    surface: null,
+    ride_count: 1,
+    reference_ride_id: 'ride-4',
+  }),
 ];
 
 describe('ui mode', () => {
@@ -148,7 +172,7 @@ describe('ui mode', () => {
 
 describe('mobile lists', () => {
   it('orders the deck like the lists: favourites by stars, single rides open as rides', () => {
-    const entries = tabEntries('favorites', routes, [], DEFAULT_FILTERS);
+    const entries = tabEntries('routes', routes, [], DEFAULT_FILTERS);
     expect(entries.map((e) => e.key)).toEqual(['r4', 'r1', 'r3']);
     expect(entries[0]).toMatchObject({ kind: 'single', rideId: 'ride-4' });
     expect(entries[1]).toMatchObject({ kind: 'route' });
@@ -175,8 +199,8 @@ describe('mobile lists', () => {
       ...DEFAULT_FILTERS,
       metrics: { ...DEFAULT_FILTERS.metrics, maxKm: '70' },
     };
-    const far = summary({ id: 'far', name: '4S Weit', avg_distance_km: 120 });
-    expect(tabEntries('favorites', [...routes, far], [], filters).map((e) => e.key)).toEqual([
+    const far = summary({ id: 'far', name: 'Weit', stars: 4, avg_distance_km: 120 });
+    expect(tabEntries('routes', [...routes, far], [], filters).map((e) => e.key)).toEqual([
       'r4',
       'r1',
       'r3',
@@ -207,7 +231,17 @@ describe('mobile lists', () => {
 describe('MobileApp', () => {
   beforeEach(() => {
     localStorage.clear();
-    window.history.replaceState(null, '');
+    window.history.replaceState(null, '', '/');
+    vi.mocked(api.getStats).mockResolvedValue({
+      rides: {
+        total: 2,
+        total_distance_km: 128,
+        total_elevation_m: 840,
+        by_type: { road: 0, gravel: 2, mtb: 0, indoor: 3, unassigned: 0 },
+      },
+      routes: { total: 4, repeated: 2 },
+    });
+    vi.mocked(api.rateRoute).mockResolvedValue(routes[1]!);
     vi.mocked(api.getRoutes).mockResolvedValue(routes);
     vi.mocked(api.getRides).mockResolvedValue([
       ride({}),
@@ -229,7 +263,6 @@ describe('MobileApp', () => {
       ],
       elevation: [100, 150, 120],
       devices: [{ manufacturer: 'Hammerhead', product_name: 'Karoo' }],
-      sections: [],
     };
     vi.mocked(api.getRide).mockResolvedValue(rideDetail);
   });
@@ -268,7 +301,7 @@ describe('MobileApp', () => {
     expect(api.getRide).toHaveBeenCalledWith('ride-4');
     expect(screen.getByText('Show route')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'Favorites' }));
+    await user.click(screen.getByRole('button', { name: 'Routes' }));
     expect(await screen.findByRole('list', { name: 'Swipe through routes' })).toBeInTheDocument();
   });
 
@@ -301,12 +334,39 @@ describe('MobileApp', () => {
     await user.click(screen.getByRole('button', { name: 'Rides' }));
     const deck = await screen.findByRole('list', { name: 'Swipe through routes' });
     expect(await within(deck).findByText('Abendrunde')).toBeInTheDocument();
-    expect(api.getRides).toHaveBeenCalledWith(null);
+    expect(api.getRides).toHaveBeenCalledWith(['road', 'gravel', 'mtb', 'unassigned']);
 
     await user.click(screen.getByRole('button', { name: 'Expand panel' }));
     await user.type(screen.getByRole('searchbox', { name: 'Search rides' }), 'abend');
     await act(async () => {});
     expect(screen.getByText('Abendrunde')).toBeInTheDocument();
     expect(screen.queryByText('Waldrunde #1')).not.toBeInTheDocument();
+  });
+
+  it('shows indoor rides only when asked', async () => {
+    const user = userEvent.setup();
+    setup();
+    await user.click(await screen.findByRole('button', { name: 'Rides' }));
+    await user.click(screen.getByRole('button', { name: 'Expand panel' }));
+    await user.click(await screen.findByRole('button', { name: 'Indoor' }));
+    expect(api.getRides).toHaveBeenLastCalledWith(['indoor']);
+  });
+
+  it('opens a linked route with the lists behind it, and rates it with one tap', async () => {
+    window.history.replaceState(null, '', '/#/routes?route=r1');
+    const user = userEvent.setup();
+    setup();
+    expect(await screen.findByRole('heading', { name: 'Waldrunde' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '6 stars' }));
+    expect(api.rateRoute).toHaveBeenCalledWith('r1', { stars: 6 });
+    await user.click(screen.getByRole('button', { name: 'Routes' }));
+    expect(await screen.findByRole('list', { name: 'Swipe through routes' })).toBeInTheDocument();
+  });
+
+  it('opens the bikes from the short link in todos', async () => {
+    window.history.replaceState(null, '', '/#bikes');
+    vi.mocked(api.getBikes).mockResolvedValue([]);
+    setup();
+    expect(await screen.findByText(/No bikes yet/)).toBeInTheDocument();
   });
 });

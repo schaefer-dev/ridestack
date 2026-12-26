@@ -1,4 +1,4 @@
-import { Route as RouteIcon, SquarePen, X } from 'lucide-react';
+import { Route as RouteIcon, X } from 'lucide-react';
 import { useMemo } from 'react';
 import type { RideDetail } from '../../api';
 import { rideTitle } from '../../domain';
@@ -22,7 +22,6 @@ import { deviceNames } from './devices';
 export default function RideDetailPanel({
   ride,
   showRouteAction,
-  onRateSection,
   onShowRoute,
   onClose,
   onHoverPoint,
@@ -30,7 +29,6 @@ export default function RideDetailPanel({
   ride: RideDetail;
   /** Offer "Show route" (the ride has a route that isn't shown yet). */
   showRouteAction: boolean;
-  onRateSection(): void;
   onShowRoute(routeId: string): void;
   onClose(): void;
   onHoverPoint(index: number | null): void;
@@ -47,7 +45,7 @@ export default function RideDetailPanel({
   return (
     <aside
       aria-label="Selected ride"
-      className="animate-pop-in absolute top-15 right-3 z-[1000] w-80 rounded-lg border border-line bg-panel shadow-float"
+      className="animate-pop-in absolute top-15 right-3 z-[1000] w-80 rounded-lg border border-line bg-panel pb-3 shadow-float"
     >
       <div className="flex items-start gap-2 px-4 pt-3">
         <div className="min-w-0 flex-1">
@@ -104,31 +102,21 @@ export default function RideDetailPanel({
 
       {ride.route_id && ride.route_name && !showRouteAction && (
         <div className="px-4 pt-3 text-xs text-muted">
-          <RouteName name={ride.route_name} />
+          <RouteName name={ride.route_name} stars={ride.route_stars} surface={ride.route_surface} />
         </div>
       )}
 
-      {!indoor && (
-        <div className="mt-3 flex gap-2 border-t border-line px-4 py-3">
+      {showRouteAction && ride.route_id && (
+        <div className="mt-3 flex gap-2 border-t border-line px-4 pt-3">
           <Button
             size="sm"
-            icon={<SquarePen aria-hidden className="size-3.5" />}
-            onClick={onRateSection}
+            className="min-w-0"
+            icon={<RouteIcon aria-hidden className="size-3.5" />}
+            onClick={() => onShowRoute(ride.route_id!)}
+            title={ride.route_name ? `Show route "${ride.route_name}"` : 'Show route'}
           >
-            Rate section
+            Show route
           </Button>
-          {showRouteAction && ride.route_id && (
-            <Button
-              size="sm"
-              variant="ghost"
-              className="min-w-0"
-              icon={<RouteIcon aria-hidden className="size-3.5" />}
-              onClick={() => onShowRoute(ride.route_id!)}
-              title={ride.route_name ? `Show route "${ride.route_name}"` : 'Show route'}
-            >
-              Show route
-            </Button>
-          )}
         </div>
       )}
     </aside>

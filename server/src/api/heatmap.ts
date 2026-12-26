@@ -82,10 +82,13 @@ export function heatmapRouter(ctx: AppContext): Router {
     );
   });
 
+  /** Totals count outdoor rides only; indoor rides are just counted in `by_type`. */
   router.get('/stats', (_req, res) => {
     const r = db
       .prepare(
-        `SELECT COUNT(*) AS total, SUM(distance_km) AS distance, SUM(elevation_gain_m) AS elevation,
+        `SELECT COUNT(CASE WHEN indoor = 0 THEN 1 END) AS total,
+           SUM(CASE WHEN indoor = 0 THEN distance_km END) AS distance,
+           SUM(CASE WHEN indoor = 0 THEN elevation_gain_m END) AS elevation,
            COUNT(CASE WHEN bike_type = 'road' THEN 1 END) AS road,
            COUNT(CASE WHEN bike_type = 'gravel' THEN 1 END) AS gravel,
            COUNT(CASE WHEN bike_type = 'mtb' THEN 1 END) AS mtb,
@@ -94,17 +97,6 @@ export function heatmapRouter(ctx: AppContext): Router {
          FROM rides`
       )
       .get() as Record<string, number | null>;
-    const s = db
-      .prepare(
-        `SELECT COUNT(*) AS total,
-           COUNT(CASE WHEN rating = 'excellent' THEN 1 END) AS excellent,
-           COUNT(CASE WHEN rating = 'good' THEN 1 END) AS good,
-           COUNT(CASE WHEN rating = 'challenging' THEN 1 END) AS challenging,
-           COUNT(CASE WHEN rating = 'hard' THEN 1 END) AS hard,
-           COUNT(CASE WHEN rating = 'unridable' THEN 1 END) AS unridable
-         FROM sections`
-      )
-      .get() as Record<string, number>;
     const routes = db
       .prepare(
         `SELECT COUNT(*) AS total, COUNT(CASE WHEN n > 1 THEN 1 END) AS repeated
@@ -125,16 +117,6 @@ export function heatmapRouter(ctx: AppContext): Router {
         },
       },
       routes,
-      sections: {
-        total: s.total,
-        by_rating: {
-          excellent: s.excellent,
-          good: s.good,
-          challenging: s.challenging,
-          hard: s.hard,
-          unridable: s.unridable,
-        },
-      },
     });
   });
 

@@ -1,7 +1,12 @@
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
 
-export const TABS = ['routes', 'favorites', 'rides', 'bikes', 'suggestions'] as const;
-export type AppTab = (typeof TABS)[number];
+export const TABS = ['routes', 'rides', 'bikes'] as const;
+/** The tabs plus the review of suggested names, which opens from the route list. */
+export type AppTab = (typeof TABS)[number] | 'suggestions';
+
+export function isTab(value: string): value is AppTab {
+  return value === 'suggestions' || TABS.some((t) => t === value);
+}
 
 /** What the URL describes; `tab` is null when the URL names none. */
 export interface AppLocation {
@@ -15,7 +20,7 @@ export function parseLocation(hash: string): AppLocation {
   const [path = '', query = ''] = hash.replace(/^#\/?/, '').split('?');
   const params = new URLSearchParams(query);
   return {
-    tab: TABS.find((t) => t === path) ?? null,
+    tab: isTab(path) ? path : null,
     routeId: params.get('route'),
     rideId: params.get('ride'),
   };

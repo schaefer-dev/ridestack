@@ -6,6 +6,7 @@ import { plannedRoutes } from './004_planned_routes.ts';
 import { ridePower } from './005_ride_power.ts';
 import { bikeMaintenance } from './006_bike_maintenance.ts';
 import { indoorRides } from './007_indoor_rides.ts';
+import { ratingsSpots } from './008_ratings_spots.ts';
 
 /** Append-only. Never edit a migration that has shipped; add a new one instead. */
 export const migrations: readonly Migration[] = [
@@ -16,4 +17,5 @@ export const migrations: readonly Migration[] = [
   ridePower,
   bikeMaintenance,
   indoorRides,
+  ratingsSpots,
 ];

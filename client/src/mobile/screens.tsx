@@ -1,14 +1,16 @@
 import { useQuery } from '@tanstack/react-query';
-import { ChevronLeft, ChevronRight, Route as RouteIcon, Star } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Route as RouteIcon } from 'lucide-react';
 import { useMemo, type ReactNode } from 'react';
-import { getRide, getRoute, type Ride } from '../api';
+import { getRide, getRoute, type LatLngTuple, type Ride } from '../api';
+import { SpotPicker } from '../components/SpotPicker';
 import { deviceNames } from '../components/map/devices';
 import { elevationProfile } from '../components/map/elevation';
 import ElevationProfile from '../components/map/ElevationProfile';
 import { BikeChip, RouteName } from '../components/ui/badges';
 import { Figure } from '../components/ui/Metrics';
+import { RatingEditor } from '../components/ui/RatingEditor';
 import { EmptyState, SkeletonRows } from '../components/ui/states';
-import { parseRouteRating, rideTitle, withoutDistance } from '../domain';
+import { rideTitle, routeTitle } from '../domain';
 import {
   formatDate,
   formatDuration,
@@ -44,16 +46,6 @@ export function ScreenHeader({
       </button>
       {children}
     </div>
-  );
-}
-
-function BigStars({ count }: { count: number }) {
-  return (
-    <span className="flex gap-1 text-heat-3" aria-label={`${count} stars`}>
-      {Array.from({ length: count }, (_, i) => (
-        <Star key={i} aria-hidden className="size-4 fill-current" />
-      ))}
-    </span>
   );
 }
 
@@ -105,8 +97,6 @@ export function RouteScreen({
     queryKey: qk.route(routeId),
     queryFn: () => getRoute(routeId),
   });
-  const rating = parseRouteRating(route?.name);
-  const name = withoutDistance((rating ? rating.rest : route?.name) ?? '') || 'Unnamed route';
   const rides = useMemo(
     () =>
       [...(route?.rides ?? [])].sort((a, b) =>
@@ -120,17 +110,8 @@ export function RouteScreen({
       <ScreenHeader backLabel={backLabel} onBack={onBack}>
         {route && (
           <>
-            {rating && (
-              <span className="mb-1.5 flex items-center gap-2">
-                <BigStars count={rating.stars} />
-                {rating.kind && (
-                  <span className="text-sm text-muted">
-                    {rating.kind === 'gravel' ? 'Gravel' : 'Road'}
-                  </span>
-                )}
-              </span>
-            )}
-            <h2 className="text-xl font-semibold text-fg">{name}</h2>
+            <h2 className="text-xl font-semibold text-fg">{routeTitle(route.name)}</h2>
+            <RatingEditor route={route} large />
             {route.planned_route_name && (
               <p className="mt-0.5 truncate text-sm text-signal/80">
                 Planned: {route.planned_route_name}
@@ -237,12 +218,24 @@ export function RideScreen({
               <RouteIcon aria-hidden className="size-4 shrink-0 text-signal" />
               <span className="min-w-0 flex-1">
                 <span className="block text-xs text-muted">Show route</span>
-                <RouteName name={ride.route_name} className="text-sm font-medium text-fg" />
+                <RouteName
+                  name={ride.route_name}
+                  stars={ride.route_stars}
+                  surface={ride.route_surface}
+                  className="text-sm font-medium text-fg"
+                />
               </span>
               <ChevronRight aria-hidden className="size-4 shrink-0 text-faint" />
             </button>
           ) : (
-            ride.route_name && <RouteName name={ride.route_name} className="text-sm text-muted" />
+            ride.route_name && (
+              <RouteName
+                name={ride.route_name}
+                stars={ride.route_stars}
+                surface={ride.route_surface}
+                className="text-sm text-muted"
+              />
+            )
           )}
           {devices.length > 0 && (
             <div className="text-sm">
@@ -264,10 +257,15 @@ export function RideScreen({
 
 export function NearbyScreen({
   rides,
+  point,
+  snapM,
   onBack,
   onOpenRide,
 }: {
   rides: Ride[];
+  point: LatLngTuple;
+  /** How far the tap may have missed the road. */
+  snapM: number;
   onBack(): void;
   onOpenRide(ride: Ride): void;
 }) {
@@ -277,6 +275,9 @@ export function NearbyScreen({
         <h2 className="text-xl font-semibold text-fg">
           {rides.length === 1 ? '1 ride passes here' : `${rides.length} rides pass here`}
         </h2>
+        <div className="mt-3">
+          <SpotPicker point={point} snapM={snapM} large />
+        </div>
       </ScreenHeader>
       <div className="border-t border-line pb-4">
         <RideRows rides={rides} onOpen={onOpenRide} showRoute />

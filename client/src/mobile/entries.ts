@@ -10,28 +10,34 @@ import type { PreviewTarget } from '../preview';
 
 /**
  * One thing in a mobile list or the swipe deck. A favourite ridden only once opens as that ride
- * (like the desktop Favorites tab); everything else opens its route or ride page.
+ * (like on desktop); everything else opens its route or ride page.
  */
 export type Entry =
   | { kind: 'route'; key: string; route: RouteSummary }
   | { kind: 'single'; key: string; route: RouteSummary; rideId: string }
   | { kind: 'ride'; key: string; ride: Ride };
 
-export type MobileTab = 'favorites' | 'routes' | 'rides';
+export type MobileTab = 'routes' | 'rides' | 'bikes';
 
 export interface ListFilters {
   search: string;
+  /** Routes: only rated ones, grouped by stars. */
+  favoritesOnly: boolean;
   favoriteKind: FavoriteKind;
   routeSort: SortKey;
   /** Distance / elevation bounds (routes: averages). */
   metrics: MetricFilter;
+  /** Rides: indoor instead of outdoor rides. */
+  indoor: boolean;
 }
 
 export const DEFAULT_FILTERS: ListFilters = {
   search: '',
+  favoritesOnly: true,
   favoriteKind: 'all',
   routeSort: 'last',
   metrics: EMPTY_METRIC_FILTER,
+  indoor: false,
 };
 
 const withinMetrics = (routes: readonly RouteSummary[], f: ListFilters) =>
@@ -51,7 +57,7 @@ export function favoriteEntryGroups(
   return favoriteGroups(withinMetrics(routes, filters), filters.favoriteKind, filters.search).map(
     (g) => ({
       stars: g.stars,
-      entries: g.favorites.map((f) => routeEntry(f.route)),
+      entries: g.routes.map(routeEntry),
     })
   );
 }
@@ -90,7 +96,8 @@ export function tabEntries(
   filters: ListFilters
 ): Entry[] {
   if (tab === 'rides') return rideEntries(rides ?? [], filters);
-  if (tab === 'routes') return routeEntries(routes ?? [], filters);
+  if (tab === 'bikes') return [];
+  if (!filters.favoritesOnly) return routeEntries(routes ?? [], filters);
   return favoriteEntryGroups(routes ?? [], filters).flatMap((g) => g.entries);
 }
 

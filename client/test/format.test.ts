@@ -12,7 +12,7 @@ import {
   HEAT_RAMP,
   bikeFilterIncludes,
   heatColor,
-  parseRouteRating,
+  ridesFilter,
   toggleBikeFilter,
 } from '../src/domain';
 import {
@@ -67,6 +67,8 @@ const route = (over: Partial<RouteSummary>): RouteSummary => ({
   name: 'x',
   name_source: 'geo',
   reference_ride_id: null,
+  stars: null,
+  surface: null,
   ride_count: 1,
   first_ridden: null,
   last_ridden: null,
@@ -108,31 +110,11 @@ describe('sortRoutes', () => {
   it('sorts by rating: most stars first, unrated last, ties by last ridden', () => {
     const rated = [
       route({ id: 'u', name: 'Unrated loop', last_ridden: '2026-01-01' }),
-      route({ id: 'r4', name: '4S Hills', last_ridden: '2024-01-01' }),
-      route({ id: 'r6', name: '6SG Forest', last_ridden: '2023-01-01' }),
-      route({ id: 'r4b', name: '4SR Coast', last_ridden: '2025-01-01' }),
+      route({ id: 'r4', name: 'Hills', stars: 4, last_ridden: '2024-01-01' }),
+      route({ id: 'r6', name: 'Forest', stars: 6, last_ridden: '2023-01-01' }),
+      route({ id: 'r4b', name: 'Coast', stars: 4, last_ridden: '2025-01-01' }),
     ];
     expect(sortRoutes(rated, 'rating').map((r) => r.id)).toEqual(['r6', 'r4b', 'r4', 'u']);
-  });
-});
-
-describe('parseRouteRating', () => {
-  it('reads "xS[G|R]" prefixes and leaves other names alone', () => {
-    expect(parseRouteRating('6SG Biotop Beeden')).toEqual({
-      stars: 6,
-      kind: 'gravel',
-      rest: 'Biotop Beeden',
-    });
-    expect(parseRouteRating('5SR Rennrad Nied')).toEqual({
-      stars: 5,
-      kind: 'road',
-      rest: 'Rennrad Nied',
-    });
-    expect(parseRouteRating('  3S Pübol')).toEqual({ stars: 3, kind: null, rest: 'Pübol' });
-    expect(parseRouteRating('?S not rated yet')).toBeNull();
-    expect(parseRouteRating('7S too many')).toBeNull();
-    expect(parseRouteRating('5Stars loop')).toBeNull();
-    expect(parseRouteRating(null)).toBeNull();
   });
 });
 
@@ -181,13 +163,12 @@ describe('summarizePreview', () => {
 describe('favoriteGroups', () => {
   const routes = [
     route({ id: 'a', name: 'Girona loop via Banyoles', last_ridden: '2026-01-01' }),
-    route({ id: 'b', name: '5SG Forest', last_ridden: '2025-01-01' }),
-    route({ id: 'c', name: '6S Coast', last_ridden: '2024-01-01' }),
-    route({ id: 'd', name: '5SR Hills', last_ridden: '2026-02-01' }),
-    route({ id: 'e', name: '?S Unrated yet', last_ridden: '2026-03-01' }),
+    route({ id: 'b', name: 'Forest', stars: 5, surface: 'gravel', last_ridden: '2025-01-01' }),
+    route({ id: 'c', name: 'Coast', stars: 6, last_ridden: '2024-01-01' }),
+    route({ id: 'd', name: 'Hills', stars: 5, surface: 'road', last_ridden: '2026-02-01' }),
   ];
   const shape = (groups: ReturnType<typeof favoriteGroups>) =>
-    groups.map((g) => [g.stars, g.favorites.map((f) => f.route.id)]);
+    groups.map((g) => [g.stars, g.routes.map((r) => r.id)]);
 
   it('keeps rated routes only, best first, most recent first within a rating', () => {
     expect(shape(favoriteGroups(routes))).toEqual([
@@ -233,13 +214,19 @@ describe('bike filter toggles', () => {
   it('starts with everything on and returns to null when all are on again', () => {
     expect(bikeFilterIncludes(null, 'gravel')).toBe(true);
     const noGravel = toggleBikeFilter(null, 'gravel');
-    expect(noGravel).toEqual(['road', 'mtb', 'indoor', 'unassigned']);
+    expect(noGravel).toEqual(['road', 'mtb', 'unassigned']);
     expect(bikeFilterIncludes(noGravel, 'gravel')).toBe(false);
     expect(toggleBikeFilter(noGravel, 'gravel')).toBeNull();
     // Back to no filter once every chip on screen is on again, hidden types included.
     expect(toggleBikeFilter(['road', 'mtb'], 'gravel', ['road', 'gravel', 'mtb'])).toBeNull();
-    // Hidden chips (no indoor rides, no unassigned rides) stay out of the filter.
+    // Hidden chips (no unassigned rides) stay out of the filter.
     expect(toggleBikeFilter(null, 'gravel', ['road', 'gravel', 'mtb'])).toEqual(['road', 'mtb']);
+  });
+
+  it('lists either outdoor or indoor rides', () => {
+    expect(ridesFilter(null, false)).toEqual(['road', 'gravel', 'mtb', 'unassigned']);
+    expect(ridesFilter(['road'], false)).toEqual(['road']);
+    expect(ridesFilter(['road'], true)).toEqual(['indoor']);
   });
 
   it('keeps canonical order and never turns off the last visible type', () => {

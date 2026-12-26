@@ -5,7 +5,7 @@ import { bikesRouter } from './api/bikes.ts';
 import { heatmapRouter } from './api/heatmap.ts';
 import { ridesRouter } from './api/rides.ts';
 import { routesRouter } from './api/routes.ts';
-import { sectionsRouter } from './api/sections.ts';
+import { spotsRouter } from './api/spots.ts';
 import { suggestionsRouter } from './api/suggestions.ts';
 import { syncRouter } from './api/sync.ts';
 import { tasksRouter } from './api/tasks.ts';
@@ -74,7 +74,7 @@ export function createApp(ctx: AppContext): express.Express {
   });
   app.use('/api/rides', ridesRouter(ctx));
   app.use('/api/routes', routesRouter(ctx));
-  app.use('/api/sections', sectionsRouter(ctx));
+  app.use('/api/spots', spotsRouter(ctx));
   app.use('/api/heatmap', heatmapRouter(ctx));
   app.use('/api/sync', syncRouter(ctx));
   app.use('/api/hammerhead', hammerheadRouter(ctx, new OAuthStates()));

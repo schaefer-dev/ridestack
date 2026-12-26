@@ -1,6 +1,7 @@
 import { ChevronRight, Search, SlidersHorizontal, Star } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import type { Ride, RouteSummary } from '../api';
+import { BikeDots } from '../components/sidebar/RouteRow';
 import { SORT_LABELS, type SortKey } from '../components/sidebar/routeSort';
 import {
   activeMetricCount,
@@ -9,7 +10,6 @@ import {
 } from '../components/sidebar/metricFilter';
 import type { FavoriteKind } from '../components/sidebar/favorites';
 import { BikeDot, RideCount, RouteName } from '../components/ui/badges';
-import { BikeDots } from '../components/sidebar/RoutesTab';
 import { cx } from '../components/ui/cx';
 import { Metrics } from '../components/ui/Metrics';
 import { EmptyState, SkeletonRows } from '../components/ui/states';
@@ -21,7 +21,7 @@ import {
   formatRelative,
   formatTime,
 } from '../format';
-import { parseRouteRating, rideTitle } from '../domain';
+import { rideTitle, routeTitle, SURFACE_LABEL } from '../domain';
 import { favoriteEntryGroups, type Entry, type ListFilters, type MobileTab } from './entries';
 
 const KINDS: Array<{ value: FavoriteKind; label: string }> = [
@@ -31,20 +31,27 @@ const KINDS: Array<{ value: FavoriteKind; label: string }> = [
 ];
 
 const PLACEHOLDER: Record<MobileTab, string> = {
-  favorites: 'Search favorites',
   routes: 'Search routes',
   rides: 'Search rides',
+  bikes: '',
 };
 
 /** Search and the tab's own filter, pinned at the top of the expanded sheet. */
 export function ListHeader({
   tab,
   filters,
+  favoriteCount,
+  indoorCount,
   onChange,
+  onNeedSpace,
 }: {
   tab: MobileTab;
   filters: ListFilters;
+  favoriteCount: number;
+  indoorCount: number;
   onChange(patch: Partial<ListFilters>): void;
+  /** The filter fields opened: at half height they would leave no room for the list. */
+  onNeedSpace(): void;
 }) {
   const [open, setOpen] = useState(false);
   const active = activeMetricCount(filters.metrics);
@@ -70,7 +77,10 @@ export function ListHeader({
           type="button"
           aria-label={active > 0 ? `Filters, ${active} active` : 'Filters'}
           aria-expanded={open}
-          onClick={() => setOpen((o) => !o)}
+          onClick={() => {
+            if (!open) onNeedSpace();
+            setOpen(!open);
+          }}
           className={cx(
             'inline-flex size-11 shrink-0 items-center justify-center rounded-md border',
             active > 0 ? 'border-signal/70 text-signal' : 'border-line text-muted',
@@ -83,20 +93,38 @@ export function ListHeader({
       {open && (
         <MetricFields value={filters.metrics} onChange={(metrics) => onChange({ metrics })} />
       )}
-      {tab === 'favorites' && (
-        <div role="group" aria-label="Filter favorites by surface" className="flex gap-2">
-          {KINDS.map((k) => (
-            <Chip
-              key={k.value}
-              pressed={filters.favoriteKind === k.value}
-              onClick={() => onChange({ favoriteKind: k.value })}
-            >
-              {k.label}
-            </Chip>
-          ))}
+      {tab === 'rides' && indoorCount > 0 && (
+        <div role="group" aria-label="Outdoor or indoor" className="flex gap-2">
+          <Chip pressed={!filters.indoor} onClick={() => onChange({ indoor: false })}>
+            Outdoor
+          </Chip>
+          <Chip pressed={filters.indoor} onClick={() => onChange({ indoor: true })}>
+            Indoor
+          </Chip>
         </div>
       )}
-      {tab === 'routes' && (
+      {tab === 'routes' && favoriteCount > 0 && (
+        <div role="group" aria-label="Filter routes" className="flex gap-2">
+          <Chip
+            pressed={filters.favoritesOnly}
+            onClick={() => onChange({ favoritesOnly: !filters.favoritesOnly })}
+          >
+            <Star aria-hidden className="size-4" />
+            Favorites
+          </Chip>
+          {filters.favoritesOnly &&
+            KINDS.map((k) => (
+              <Chip
+                key={k.value}
+                pressed={filters.favoriteKind === k.value}
+                onClick={() => onChange({ favoriteKind: k.value })}
+              >
+                {k.label}
+              </Chip>
+            ))}
+        </div>
+      )}
+      {tab === 'routes' && !filters.favoritesOnly && (
         <label className="flex items-center gap-2 text-sm text-muted">
           Sort by
           <select
@@ -216,16 +244,15 @@ export function EntryList({
   if (entries.length === 0)
     return (
       <EmptyList
-        tab={tab}
         filtered={
           filters.search !== '' ||
-          filters.favoriteKind !== 'all' ||
+          (filters.favoritesOnly && filters.favoriteKind !== 'all') ||
           activeMetricCount(filters.metrics) > 0
         }
       />
     );
 
-  if (tab === 'favorites') {
+  if (tab === 'routes' && filters.favoritesOnly) {
     return (
       <div className="pb-4">
         {favoriteEntryGroups(routes ?? [], filters).map((g) => (
@@ -262,16 +289,9 @@ export function EntryList({
   );
 }
 
-function EmptyList({ tab, filtered }: { tab: MobileTab; filtered: boolean }) {
+function EmptyList({ filtered }: { filtered: boolean }) {
   if (filtered)
     return <EmptyState icon={<Search />}>Nothing matches the search or filters.</EmptyState>;
-  if (tab === 'favorites')
-    return (
-      <EmptyState icon={<Star />}>
-        No favorites yet. Rate routes on desktop by starting the name with 1S to 6S, for example
-        “5SG Forest loop”.
-      </EmptyState>
-    );
   return <EmptyState>No rides yet. Sync or import rides on desktop.</EmptyState>;
 }
 
@@ -314,21 +334,25 @@ function RouteLine({
   maxCount: number;
   grouped: boolean;
 }) {
-  const rating = grouped ? parseRouteRating(route.name) : null;
   return (
     <>
       <span className="flex items-center gap-2">
-        {rating ? (
+        {grouped ? (
           <span className="flex min-w-0 flex-1 items-center gap-2 text-base font-medium text-fg">
-            <span className="truncate">{rating.rest || 'Unnamed route'}</span>
-            {rating.kind && (
+            <span className="truncate">{routeTitle(route.name)}</span>
+            {route.surface && (
               <span className="shrink-0 text-xs font-normal text-muted">
-                {rating.kind === 'gravel' ? 'Gravel' : 'Road'}
+                {SURFACE_LABEL[route.surface]}
               </span>
             )}
           </span>
         ) : (
-          <RouteName name={route.name} className="flex-1 text-base font-medium text-fg" />
+          <RouteName
+            name={route.name}
+            stars={route.stars}
+            surface={route.surface}
+            className="flex-1 text-base font-medium text-fg"
+          />
         )}
         <BikeDots bikeTypes={route.bike_types} />
         {route.ride_count > 1 && <RideCount count={route.ride_count} max={maxCount} />}
@@ -366,7 +390,12 @@ export function RideLine({ ride, showRoute = true }: { ride: Ride; showRoute?: b
         ]}
       />
       {showRoute && ride.route_name && (
-        <RouteName name={ride.route_name} className="mt-1 text-xs text-faint" />
+        <RouteName
+          name={ride.route_name}
+          stars={ride.route_stars}
+          surface={ride.route_surface}
+          className="mt-1 text-xs text-faint"
+        />
       )}
     </>
   );

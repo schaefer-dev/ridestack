@@ -9,24 +9,6 @@ export function approxDistanceM(a: LatLngTuple, b: LatLngTuple): number {
   return Math.hypot(dx, dy);
 }
 
-/** Index of the track point closest to `p`, or -1 if none is within `maxDistanceM`. */
-export function closestPointIndex(
-  track: readonly LatLngTuple[],
-  p: LatLngTuple,
-  maxDistanceM: number
-): number {
-  let best = -1;
-  let bestD = maxDistanceM;
-  for (let i = 0; i < track.length; i++) {
-    const d = approxDistanceM(track[i]!, p);
-    if (d <= bestD) {
-      bestD = d;
-      best = i;
-    }
-  }
-  return best;
-}
-
 /** How far (in screen pixels) a click or a fingertip may miss a line. */
 export const CLICK_TOLERANCE_PX = 12;
 export const TAP_TOLERANCE_PX = 24;

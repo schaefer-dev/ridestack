@@ -4,7 +4,7 @@ import { downsample, elevationProfile, pointAtDistance } from '../src/components
 import { heatOptions, heatRamp } from '../src/components/map/heat';
 import { decodeHeat } from '../src/api';
 import { directionArrows, pixelsToMeters } from '../src/components/map/mapUtils';
-import { rideTitle, withoutDistance } from '../src/domain';
+import { rideTitle, routeTitle } from '../src/domain';
 
 describe('heatOptions', () => {
   it('keeps rarely ridden roads visible: the opacity floor grows with intensity', () => {
@@ -45,9 +45,9 @@ describe('decodeHeat', () => {
 
 describe('display names', () => {
   it('leaves out what is shown elsewhere', () => {
-    expect(withoutDistance('Girona loop via Banyoles · 53 km')).toBe('Girona loop via Banyoles');
-    expect(withoutDistance('Girona loop · 53 km (2)')).toBe('Girona loop (2)');
-    expect(withoutDistance('Route · 53 km gravel')).toBe('Route · 53 km gravel');
+    expect(routeTitle('Girona loop via Banyoles · 53 km')).toBe('Girona loop via Banyoles');
+    expect(routeTitle('Girona loop · 53 km (2)')).toBe('Girona loop (2)');
+    expect(routeTitle('Route · 53 km gravel')).toBe('Route · 53 km gravel');
     expect(rideTitle({ title: '6S Sant Feliu coast' })).toBe('Sant Feliu coast');
     expect(rideTitle({ title: null })).toBe('Untitled ride');
   });

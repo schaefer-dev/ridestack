@@ -5,10 +5,12 @@ export interface MobileView {
   baseMap: BaseMap;
   showHeatmap: boolean;
   showAllTracks: boolean;
+  showSpots: boolean;
 }
 
 export const DEFAULT_MOBILE_VIEW: MobileView = {
   baseMap: 'dark',
   showHeatmap: true,
   showAllTracks: false,
+  showSpots: true,
 };

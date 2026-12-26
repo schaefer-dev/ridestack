@@ -18,7 +18,7 @@ import {
   type Ride,
   type RouteSummary,
 } from '../../api';
-import { BIKE, rideTitle } from '../../domain';
+import { BIKE, rideTitle, routeTitle } from '../../domain';
 import {
   formatDate,
   formatDuration,
@@ -32,11 +32,11 @@ import {
 import { usePreviewHandlers } from '../../preview';
 import { invalidateRouteData, qk } from '../../queryKeys';
 import { useToast } from '../Toast';
-import { RouteName } from '../ui/badges';
 import { Button } from '../ui/Button';
 import { cx } from '../ui/cx';
 import { inputClass } from '../ui/fields';
 import { Menu } from '../ui/Menu';
+import { RatingEditor } from '../ui/RatingEditor';
 import RoutePicker from '../ui/RoutePicker';
 import { Figure } from '../ui/Metrics';
 import { EmptyState, SkeletonRows } from '../ui/states';
@@ -50,7 +50,6 @@ export default function RouteDetail({
   summary,
   allRoutes,
   selectedRideId,
-  backLabel = 'Routes',
   onBack,
   onSelectRoute,
   onSelectRide,
@@ -60,8 +59,6 @@ export default function RouteDetail({
   summary: RouteSummary | undefined;
   allRoutes: RouteSummary[];
   selectedRideId: string | null;
-  /** Name of the list the back button returns to. */
-  backLabel?: string;
   onBack(): void;
   onSelectRoute(routeId: string | null): void;
   onSelectRide(rideId: string): void;
@@ -142,7 +139,7 @@ export default function RouteDetail({
           icon={<ChevronLeft aria-hidden className="size-4" />}
           className="-ml-2.5"
         >
-          {backLabel}
+          Routes
         </Button>
 
         {editing ? (
@@ -169,10 +166,10 @@ export default function RouteDetail({
             </Button>
           </form>
         ) : (
-          <h2 className="text-xl font-semibold tracking-tight">
-            <RouteName name={route?.name} className="[&>span:last-child]:whitespace-normal" />
-          </h2>
+          <h2 className="text-xl font-semibold tracking-tight">{routeTitle(route?.name)}</h2>
         )}
+
+        {route && <RatingEditor route={route} />}
 
         {route?.planned_route_name && (
           <div className="flex items-center gap-2 text-xs">

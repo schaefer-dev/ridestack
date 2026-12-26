@@ -55,7 +55,7 @@ export default function RoutePicker({
         {visible.map((r) => (
           <li key={r.id}>
             <button type="button" className={row} onClick={() => onPick(r.id)}>
-              <RouteName name={r.name} className="flex-1" />
+              <RouteName name={r.name} stars={r.stars} surface={r.surface} className="flex-1" />
               <span className="tnum shrink-0 text-xs text-muted">
                 {formatKm(r.avg_distance_km, 0)}
               </span>

@@ -1,52 +1,33 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { Link2, Plus, Trash2 } from 'lucide-react';
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useState } from 'react';
 import {
   BIKE_CATEGORIES,
   createBike,
   deleteMaintenance,
-  errorMessage,
   getBikes,
-  logMaintenance,
   updateBike,
   type Bike,
   type BikeCategory,
   type MaintenanceEvent,
   type MaintenanceEventKind,
 } from '../../api';
-import { formatDate, formatRelative } from '../../format';
+import { formatDate } from '../../format';
 import { qk } from '../../queryKeys';
-import { useToast } from '../Toast';
 import { Button, IconButton } from '../ui/Button';
 import { useConfirm } from '../ui/Confirm';
-import { cx } from '../ui/cx';
 import { inputClass, Select } from '../ui/fields';
-import { Figure } from '../ui/Metrics';
 import { EmptyState, SkeletonRows } from '../ui/states';
-import { CATEGORY, toLocalInput } from './bikeFormat';
+import { CATEGORY, fromLocalInput, pct, toLocalInput } from './bikeFormat';
+import { BikeStatus, CategoryDot } from './BikeStatus';
+import { Field, FormBox, LogForm } from './forms';
+import { useBikeMutation } from './useBikeMutation';
 
 const EVENT_LABEL: Record<MaintenanceEventKind, string> = {
   wax: 'Waxed',
   measure: 'Measured',
   chain_replaced: 'New chain',
 };
-
-const fromLocalInput = (v: string) => new Date(v).toISOString();
-const km = (v: number | null) => (v == null ? '–' : `${Math.round(v).toLocaleString('en-GB')} km`);
-const pct = (v: number) => `${Number(v.toFixed(2))} %`;
-
-function useBikeMutation<A>(fn: (args: A) => Promise<unknown>, failure: string, done?: () => void) {
-  const queryClient = useQueryClient();
-  const toast = useToast();
-  return useMutation({
-    mutationFn: fn,
-    onSuccess: () => {
-      done?.();
-      return queryClient.invalidateQueries({ queryKey: qk.bikes() });
-    },
-    onError: (e) => toast.show(`${failure}: ${errorMessage(e)}`, 'error'),
-  });
-}
 
 /** Chain wax and wear per bike; reminders also go to the task feed (server/src/maintenance/task-feed.md). */
 export default function BikesView() {
@@ -108,22 +89,9 @@ function RetiredRow({ bike }: { bike: Bike }) {
   );
 }
 
-export function CategoryDot({ category }: { category: BikeCategory }) {
-  return (
-    <span
-      aria-hidden
-      className="inline-block size-2 shrink-0 rounded-full"
-      style={{ backgroundColor: CATEGORY[category].color }}
-    />
-  );
-}
-
 function BikeCard({ bike }: { bike: Bike }) {
   const [form, setForm] = useState<MaintenanceEventKind | 'edit' | null>(null);
   const [showHistory, setShowHistory] = useState(false);
-  const { wax, chain } = bike.status;
-  const share = wax.share ?? 0;
-  const tone = share >= 1 ? 'bg-danger' : share >= 0.8 ? 'bg-warn' : 'bg-signal';
 
   return (
     <section
@@ -141,60 +109,7 @@ function BikeCard({ bike }: { bike: Bike }) {
         </Button>
       </div>
 
-      <div className="mt-3">
-        <div className="flex items-baseline justify-between gap-2 text-xs">
-          <span className="shrink-0 text-muted">Wax</span>
-          <span className="tnum min-w-0 text-right text-muted">
-            {wax.km == null ? (
-              'no wax logged yet'
-            ) : (
-              <>
-                <span className="font-semibold text-fg">{km(wax.km)}</span> of {km(wax.interval_km)}{' '}
-                · waxed {formatRelative(wax.since)}
-              </>
-            )}
-          </span>
-        </div>
-        <div
-          role="meter"
-          aria-label={`Wax used on ${bike.name}`}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={Math.round(share * 100)}
-          className="mt-1 h-1.5 overflow-hidden rounded-full bg-line"
-        >
-          <div className={cx('h-full', tone)} style={{ width: `${Math.min(share, 1) * 100}%` }} />
-        </div>
-      </div>
-
-      <dl className="mt-3 grid grid-cols-3 gap-2">
-        <Figure label="Chain" value={km(chain.km)} />
-        <Figure
-          label="Last reading"
-          value={chain.last_reading ? pct(chain.last_reading.value_pct) : '–'}
-        />
-        <Figure
-          label="Est. left"
-          value={chain.remaining_km_estimate == null ? '–' : `≈ ${km(chain.remaining_km_estimate)}`}
-        />
-      </dl>
-
-      {bike.open_tasks.length > 0 && (
-        <ul className="mt-3 space-y-1">
-          {bike.open_tasks.map((t) => (
-            <li key={t.id} className="flex items-center gap-2 text-sm text-warn">
-              <span aria-hidden className="size-1.5 rounded-full bg-warn" />
-              <span className="min-w-0">{t.title.replace(` – ${bike.name}`, '')}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-      {bike.unassigned_rides > 0 && (
-        <p className="mt-2 text-xs text-faint">
-          {bike.unassigned_rides} ride{bike.unassigned_rides === 1 ? '' : 's'} without a bike type
-          since the last wax {bike.unassigned_rides === 1 ? 'is' : 'are'} not counted.
-        </p>
-      )}
+      <BikeStatus bike={bike} />
 
       <div className="mt-3 flex flex-wrap gap-1.5">
         {(['wax', 'measure', 'chain_replaced'] as const).map((k) => (
@@ -216,97 +131,6 @@ function BikeCard({ bike }: { bike: Bike }) {
       {form && form !== 'edit' && <LogForm bike={bike} kind={form} onDone={() => setForm(null)} />}
       {showHistory && <History bike={bike} />}
     </section>
-  );
-}
-
-function Field({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <label className="flex flex-col gap-1 text-xs text-muted">
-      {label}
-      {children}
-    </label>
-  );
-}
-
-function FormBox({
-  onSubmit,
-  children,
-  actions,
-}: {
-  onSubmit(): void;
-  children: ReactNode;
-  actions: ReactNode;
-}) {
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    onSubmit();
-  };
-  return (
-    <form onSubmit={submit} className="mt-3 rounded-md border border-line bg-panel p-3">
-      <div className="grid grid-cols-1 gap-2.5">{children}</div>
-      <div className="mt-3 flex flex-wrap justify-end gap-2">{actions}</div>
-    </form>
-  );
-}
-
-function LogForm({
-  bike,
-  kind,
-  onDone,
-}: {
-  bike: Bike;
-  kind: MaintenanceEventKind;
-  onDone(): void;
-}) {
-  const [at, setAt] = useState(() => toLocalInput(new Date()));
-  const [reading, setReading] = useState('');
-  const save = useBikeMutation(
-    () =>
-      logMaintenance(bike.id, {
-        kind,
-        at: fromLocalInput(at),
-        value_pct: kind === 'measure' && reading ? Number(reading.replace(',', '.')) : null,
-      }),
-    'Failed to save',
-    onDone
-  );
-  return (
-    <FormBox
-      onSubmit={() => save.mutate(undefined)}
-      actions={
-        <>
-          <Button size="sm" variant="ghost" onClick={onDone}>
-            Cancel
-          </Button>
-          <Button size="sm" variant="primary" type="submit" disabled={!at || save.isPending}>
-            Save
-          </Button>
-        </>
-      }
-    >
-      <Field label={kind === 'chain_replaced' ? 'New chain installed (and waxed) at' : 'When'}>
-        <input
-          type="datetime-local"
-          required
-          value={at}
-          onChange={(e) => setAt(e.target.value)}
-          className={inputClass}
-          data-autofocus
-        />
-      </Field>
-      {kind === 'measure' && (
-        <Field label="Checker reading (%), empty = fine">
-          <input
-            inputMode="decimal"
-            pattern="[0-9]+([.,][0-9]+)?"
-            placeholder={`limit ${bike.replace_at_pct}`}
-            value={reading}
-            onChange={(e) => setReading(e.target.value)}
-            className={inputClass}
-          />
-        </Field>
-      )}
-    </FormBox>
   );
 }
 

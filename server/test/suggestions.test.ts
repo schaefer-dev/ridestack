@@ -318,7 +318,7 @@ describe('suggestions API', () => {
       },
     ];
     await request(app).post('/api/suggestions/refresh').expect(200);
-    // Another group already uses the name → the accepted one becomes "6S Waldrunde (2)".
+    // Another group already uses the name → the accepted one becomes "Waldrunde (2)".
     const other = ctx.db.prepare(`SELECT id FROM routes WHERE id != ?`).get(loopRoute) as {
       id: string;
     };
@@ -337,11 +337,11 @@ describe('suggestions API', () => {
       .post('/api/suggestions/accept')
       .send({ route_id: loopRoute, planned_route_id: '1.route.wald' })
       .expect(200);
-    expect(accepted.body.name).toBe('6S Waldrunde (2)');
+    expect(accepted.body.name).toBe('Waldrunde (2)');
     expect(
       ctx.db.prepare(`SELECT name, name_source FROM routes WHERE id = ?`).get(loopRoute)
     ).toEqual({
-      name: '6S Waldrunde (2)',
+      name: 'Waldrunde (2)',
       name_source: 'user',
     });
     const rides = await request(app).get('/api/rides').expect(200);
@@ -367,11 +367,15 @@ describe('suggestions API', () => {
     expect(
       (ctx.db.prepare(`SELECT name FROM routes WHERE id = ?`).get(loopRoute) as { name: string })
         .name
-    ).toBe('6S Waldrunde (2)');
+    ).toBe('Waldrunde (2)');
 
     await request(app).delete(`/api/suggestions/links/${loopRoute}`).expect(200);
     const after = await request(app).get(`/api/routes/${loopRoute}`).expect(200);
-    expect(after.body).toMatchObject({ name: '6S Waldrunde (2)', planned_route_name: null });
+    expect(after.body).toMatchObject({
+      name: 'Waldrunde (2)',
+      stars: 6,
+      planned_route_name: null,
+    });
   });
 
   it('validates decisions', async () => {

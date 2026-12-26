@@ -16,7 +16,7 @@ export const LINE_COLORS = {
   skipped: '#f87171',
 };
 
-/** Point markers: section start/end and the elevation-profile cursor. */
+/** Point markers: start/end of a previewed line and the elevation-profile cursor. */
 export const POINT_COLORS = {
   casing: '#0e1428',
   start: '#4ade80',

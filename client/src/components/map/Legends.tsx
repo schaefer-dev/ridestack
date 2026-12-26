@@ -1,4 +1,5 @@
 import type { Deviation } from '../../api';
+import type { RouteSurface } from '../../domain';
 import { formatKm } from '../../format';
 import { RouteName } from '../ui/badges';
 import type { MapTone } from './basemaps';
@@ -20,6 +21,8 @@ export function Legends({
   showHeat: boolean;
   route?: {
     name: string | null;
+    stars: number | null;
+    surface: RouteSurface | null;
     rideCount: number;
     deviation?: Pick<Deviation, 'detourLengthM' | 'skippedLengthM'>;
   };
@@ -53,11 +56,15 @@ function HeatLegend({ tone }: { tone: MapTone }) {
 function RouteLegend({
   tone,
   name,
+  stars,
+  surface,
   rideCount,
   deviation,
 }: {
   tone: MapTone;
   name: string | null;
+  stars: number | null;
+  surface: RouteSurface | null;
   rideCount: number;
   deviation?: Pick<Deviation, 'detourLengthM' | 'skippedLengthM'>;
 }) {
@@ -65,7 +72,7 @@ function RouteLegend({
   return (
     <div className={`${card} space-y-1.5 text-xs`}>
       <div className="text-sm font-semibold text-fg">
-        <RouteName name={name ?? 'Route'} />
+        <RouteName name={name ?? 'Route'} stars={stars} surface={surface} />
       </div>
       <LegendLine color={route.reference} label="Route reference" />
       {rideCount > 1 && <LegendLine color={route.rides} label={`All ${rideCount} rides`} faint />}

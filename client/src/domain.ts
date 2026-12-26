@@ -28,55 +28,29 @@ export function heatColor(value: number, max: number): string {
   return HEAT_RAMP[i]!;
 }
 
-export const RATINGS = [
-  {
-    value: 'excellent',
-    label: 'Excellent',
-    color: '#22c55e',
-    description: 'Perfect conditions',
-  },
-  {
-    value: 'good',
-    label: 'Good',
-    color: '#84cc16',
-    description: 'Minor issues but rideable',
-  },
-  {
-    value: 'challenging',
-    label: 'Challenging',
-    color: '#eab308',
-    description: 'Difficult but manageable',
-  },
-  {
-    value: 'hard',
-    label: 'Hard',
-    color: '#f97316',
-    description: 'Very difficult, consider avoiding',
-  },
-  {
-    value: 'unridable',
-    label: 'Unridable',
-    color: '#ef4444',
-    description: 'Not possible/safe',
-  },
-] as const;
-export type Rating = (typeof RATINGS)[number]['value'];
-export const RATING_BY_VALUE = Object.fromEntries(RATINGS.map((r) => [r.value, r])) as Record<
-  Rating,
-  (typeof RATINGS)[number]
->;
+export type RouteSurface = 'gravel' | 'road';
+export const SURFACE_LABEL: Record<RouteSurface, string> = { gravel: 'Gravel', road: 'Road' };
+export const MAX_STARS = 6;
 
-export const SURFACE_TAGS = [
-  { value: 'loose_gravel', label: 'Loose Gravel' },
-  { value: 'sand', label: 'Sand' },
-  { value: 'mud', label: 'Mud' },
-  { value: 'rocks', label: 'Rocks' },
-  { value: 'roots', label: 'Roots' },
-  { value: 'steep', label: 'Steep' },
-  { value: 'technical', label: 'Technical' },
-  { value: 'traffic', label: 'Traffic' },
-  { value: 'poor_surface', label: 'Poor Surface' },
+/** Tags for marked spots: worth a visit, useful, or a warning. */
+export const SPOT_TAGS = [
+  { value: 'great', label: 'Great stretch', kind: 'good' },
+  { value: 'view', label: 'View', kind: 'good' },
+  { value: 'water', label: 'Water', kind: 'stop' },
+  { value: 'food', label: 'Food', kind: 'stop' },
+  { value: 'loose_gravel', label: 'Loose gravel', kind: 'warning' },
+  { value: 'mud', label: 'Mud', kind: 'warning' },
+  { value: 'poor_surface', label: 'Poor surface', kind: 'warning' },
+  { value: 'technical', label: 'Technical', kind: 'warning' },
+  { value: 'steep', label: 'Steep', kind: 'warning' },
+  { value: 'traffic', label: 'Traffic', kind: 'warning' },
+  { value: 'blocked', label: 'Blocked', kind: 'warning' },
 ] as const;
+export const SPOT_COLOR = { good: '#4ade80', stop: '#38bdf8', warning: '#fb923c' } as const;
+
+export function spotTag(value: string): { label: string; kind: keyof typeof SPOT_COLOR } {
+  return SPOT_TAGS.find((t) => t.value === value) ?? { label: value, kind: 'warning' };
+}
 
 export function bikeColor(bikeType: string | null | undefined): string {
   if (bikeType === 'indoor') return INDOOR_BIKE.color;
@@ -84,52 +58,37 @@ export function bikeColor(bikeType: string | null | undefined): string {
 }
 
 /**
- * The user's rating convention for route names: "xS" (x = 1–6 stars), optionally followed by G
- * (gravel) or R (road), e.g. "6SG Biotop Beeden". Mirrors RATED_ROUTE_NAME in
- * server/src/matching/plannedSuggestions.ts. Display only: the stored name is never changed.
+ * The rating prefix the user writes on the head unit: "xS" (x = 1–6 stars), optionally followed by
+ * G (gravel) or R (road), e.g. "6SG Biotop Beeden". Routes store it as fields (see
+ * server/src/matching/rating.ts); ride titles keep it, so it is only hidden there.
  */
-const RATED_NAME = /^\s*([1-6])S([GR])?(?![\p{L}\p{N}])\s*/u;
-
-export interface RouteRating {
-  stars: number;
-  kind: 'gravel' | 'road' | null;
-  /** The name without the rating prefix. */
-  rest: string;
-}
-
-export function parseRouteRating(name: string | null | undefined): RouteRating | null {
-  const m = RATED_NAME.exec(name ?? '');
-  if (!m) return null;
-  return {
-    stars: Number(m[1]),
-    kind: m[2] === 'G' ? 'gravel' : m[2] === 'R' ? 'road' : null,
-    rest: (name ?? '').slice(m[0].length).trim(),
-  };
-}
+const RATED_NAME = /^\s*[1-6]S[GR]?(?![\p{L}\p{N}])\s*/u;
 
 /**
  * Automatic route names end in their distance ("… · 59 km") to tell similar routes apart. Lists
  * show the distance anyway, so it is left out there.
  */
-export function withoutDistance(name: string): string {
-  return name.replace(/ · \d+ km(?=$| \(\d+\)$)/, '');
+export function routeTitle(name: string | null | undefined): string {
+  return (name ?? '').replace(/ · \d+ km(?=$| \(\d+\)$)/, '') || 'Unnamed route';
 }
 
 /** A ride's title without the rating prefix it may have been given on the head unit. */
 export function rideTitle(ride: { title: string | null }): string {
-  return parseRouteRating(ride.title)?.rest || ride.title || 'Untitled ride';
+  return (ride.title ?? '').replace(RATED_NAME, '') || ride.title || 'Untitled ride';
 }
 
-/** What the bike filter toggles: each bike type, indoor rides, plus rides without one. */
+/** What rides can be filtered by: each bike type, rides without one, and indoor rides. */
 export type BikeFilterValue = BikeType | 'indoor' | 'unassigned';
-export const BIKE_FILTER_VALUES: readonly BikeFilterValue[] = [
-  ...BIKE_TYPES,
-  'indoor',
-  'unassigned',
-];
+/** What the bike chips toggle: all outdoor rides. Indoor rides are a list of their own. */
+export const BIKE_FILTER_VALUES: readonly BikeFilterValue[] = [...BIKE_TYPES, 'unassigned'];
 
 /** The bike types shown, in canonical order; `null` = all of them (no filter sent). */
 export type BikeFilter = readonly BikeFilterValue[] | null;
+
+/** The filter for the rides list, which shows either outdoor or indoor rides. */
+export function ridesFilter(filter: BikeFilter, indoor: boolean): BikeFilter {
+  return indoor ? ['indoor'] : (filter ?? BIKE_FILTER_VALUES);
+}
 
 export function bikeFilterIncludes(filter: BikeFilter, value: BikeFilterValue): boolean {
   return filter === null || filter.includes(value);

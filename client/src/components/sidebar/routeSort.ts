@@ -1,5 +1,4 @@
 import type { RouteSummary } from '../../api';
-import { parseRouteRating } from '../../domain';
 
 export type SortKey = 'last' | 'count' | 'rating' | 'distance' | 'name';
 
@@ -21,7 +20,7 @@ export function sortRoutes(routes: RouteSummary[], key: SortKey): RouteSummary[]
       return sorted.sort((a, b) => b.ride_count - a.ride_count || byLast(a, b));
     case 'rating': {
       // Most stars first; unrated routes last; ties go to the most recently ridden.
-      const stars = (r: RouteSummary) => parseRouteRating(r.name)?.stars ?? 0;
+      const stars = (r: RouteSummary) => r.stars ?? 0;
       return sorted.sort((a, b) => stars(b) - stars(a) || byLast(a, b));
     }
     case 'distance':

@@ -28,7 +28,7 @@ describe('demo dataset', () => {
     const named = ctx.db
       .prepare(`SELECT name, name_source FROM routes ORDER BY name`)
       .all() as Array<{ name: string; name_source: string }>;
-    expect(named).toContainEqual({ name: '3SG Púbol', name_source: 'title' });
+    expect(named).toContainEqual({ name: 'Púbol', name_source: 'title' });
     const stats = ctx.db
       .prepare(
         `SELECT MIN(distance_km) AS min, MAX(distance_km) AS max, COUNT(DISTINCT date) AS days FROM rides`

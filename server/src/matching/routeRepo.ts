@@ -1,6 +1,7 @@
 import type { DB } from '../db/connection.ts';
 import { stmt } from '../db/stmt.ts';
 import { bikeTypeClause, type BikeFilterValue } from '../domain.ts';
+import type { RouteSurface } from './rating.ts';
 import type { Direction } from './similarity.ts';
 
 export type NameSource = 'title' | 'geo' | 'fallback' | 'user';
@@ -10,6 +11,10 @@ export interface RouteRow {
   name: string | null;
   name_source: NameSource | null;
   reference_ride_id: string | null;
+  stars: number | null;
+  surface: RouteSurface | null;
+  /** 'user' ratings were set by hand and are never overwritten from a title. */
+  rating_source: 'name' | 'user' | null;
   created_at: string;
   updated_at: string;
 }
@@ -79,6 +84,19 @@ export function setRouteName(
     db,
     `UPDATE routes SET name = ?, name_source = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`
   ).run(name, source, id);
+}
+
+export function setRouteRating(
+  db: DB,
+  id: string,
+  rating: { stars: number | null; surface: RouteSurface | null },
+  source: 'name' | 'user'
+): void {
+  stmt(
+    db,
+    `UPDATE routes SET stars = ?, surface = ?, rating_source = ?, updated_at = CURRENT_TIMESTAMP
+     WHERE id = ?`
+  ).run(rating.stars, rating.surface, source, id);
 }
 
 export function isNameTaken(db: DB, name: string, exceptRouteId?: string): boolean {

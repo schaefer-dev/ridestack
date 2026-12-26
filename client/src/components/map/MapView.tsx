@@ -1,10 +1,11 @@
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type L from 'leaflet';
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { MousePointerClick, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { CircleMarker, MapContainer, Popup, TileLayer, useMapEvents } from 'react-leaflet';
 import type { Selection, ViewSettings } from '../../App';
 import {
+  deleteSpot,
   errorMessage,
   getAllTracks,
   getDeviation,
@@ -15,18 +16,14 @@ import {
   getRidesNearPoint,
   getRoute,
   getRouteTracks,
-  getSections,
-  getStats,
+  getSpots,
   type BikeFilter,
   type LatLngTuple,
   type Ride,
 } from '../../api';
 import type { PreviewTarget } from '../../preview';
 import { qk } from '../../queryKeys';
-import SectionDetailsPanel from '../SectionDetailsPanel';
-import SectionRatingPanel from '../SectionRatingPanel';
 import { useToast } from '../Toast';
-import { Button } from '../ui/Button';
 import { AutoFit } from './AutoFit';
 import { BASE_MAPS } from './basemaps';
 import { POINT_COLORS } from './colors';
@@ -37,14 +34,14 @@ import {
   MapPanes,
   PreviewLayer,
   RouteLayer,
-  SectionsLayer,
   SelectedRideLayer,
 } from './layers';
 import { Legends } from './Legends';
 import { MapStyleControl, ZoomControls } from './MapControls';
-import { CLICK_TOLERANCE_PX, closestPointIndex, lineBounds, pixelsToMeters } from './mapUtils';
+import { CLICK_TOLERANCE_PX, lineBounds, pixelsToMeters } from './mapUtils';
 import { PANES } from './panes';
 import RideDetailPanel from './RideDetailPanel';
+import { SpotsLayer } from './SpotsLayer';
 import TrackInfoPopup from './TrackInfoPopup';
 
 interface Props {
@@ -61,13 +58,8 @@ interface Props {
 
 interface RidesPopup {
   position: LatLngTuple;
+  snapM: number;
   rides: Ride[];
-}
-
-interface SectionPick {
-  index: number;
-  lat: number;
-  lng: number;
 }
 
 const DEFAULT_CENTER: LatLngTuple = [49.23, 7.03];
@@ -75,7 +67,6 @@ const FIT: L.FitBoundsOptions = { paddingTopLeft: [40, 40], paddingBottomRight: 
 /** Keeps a selected ride clear of its detail panel on the right. */
 const FIT_BESIDE_PANEL: L.FitBoundsOptions = { ...FIT, paddingBottomRight: [364, 72] };
 const NARROW_MAP_PX = 760;
-const SECTION_CLICK_TOLERANCE_M = 100;
 const POINT_STYLE = { color: POINT_COLORS.casing, weight: 2, fillOpacity: 1 };
 
 export default function MapView({
@@ -89,19 +80,13 @@ export default function MapView({
   onClearSelection,
 }: Props) {
   const toast = useToast();
+  const queryClient = useQueryClient();
   const [map, setMap] = useState<L.Map | null>(null);
   const [popup, setPopup] = useState<RidesPopup | null>(null);
-  const [selectedSectionId, setSelectedSectionId] = useState<string | null>(null);
   /** Track point under the cursor in the elevation profile (belongs to one ride). */
   const [hoverPoint, setHoverPoint] = useState<{ rideId: string; index: number } | null>(null);
   const baseMap = BASE_MAPS[view.baseMap] ?? BASE_MAPS.dark;
   const tone = baseMap.tone;
-  /** Section rating in progress; belongs to one ride and ends when another ride is selected. */
-  const [pick, setPick] = useState<{
-    rideId: string;
-    start: SectionPick | null;
-    end: SectionPick | null;
-  } | null>(null);
   /** View + popup to return to after previewing a ride from the "rides here" popup. */
   const saved = useRef<{ center: L.LatLng; zoom: number; popup: RidesPopup | null } | null>(null);
 
@@ -109,7 +94,6 @@ export default function MapView({
     queryKey: qk.bounds(bikeFilter),
     queryFn: () => getMapBounds(bikeFilter),
   });
-  const { data: stats } = useQuery({ queryKey: qk.stats(), queryFn: getStats });
   const { data: heat } = useQuery({
     queryKey: qk.heatmap(bikeFilter),
     queryFn: () => getHeatmapData(bikeFilter),
@@ -120,10 +104,11 @@ export default function MapView({
     queryFn: () => getAllTracks(bikeFilter),
     enabled: view.showAllTracks,
   });
-  const { data: sections } = useQuery({
-    queryKey: qk.sections(bikeFilter),
-    queryFn: () => getSections(bikeFilter),
-    enabled: view.showSections,
+  const { data: spots } = useQuery({ queryKey: qk.spots(), queryFn: getSpots });
+  const removeSpot = useMutation({
+    mutationFn: deleteSpot,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: qk.spots() }),
+    onError: (e) => toast.show(errorMessage(e), 'error'),
   });
   const { data: ride } = useQuery({
     queryKey: qk.ride(selection.rideId),
@@ -175,13 +160,7 @@ export default function MapView({
 
   const rideTrack = ride && ride.id === selection.rideId ? ride.track : null;
   const referenceTrack = route?.reference_track ?? null;
-  const selectedSection = sections?.find((s) => s.id === selectedSectionId) ?? null;
 
-  const activePick = pick && pick.rideId === selection.rideId ? pick : null;
-  const picking = activePick !== null;
-  const start = activePick?.start ?? null;
-  const end = activePick?.end ?? null;
-  const resetPicking = useCallback(() => setPick(null), []);
   const hoverLatLng =
     rideTrack && hoverPoint && hoverPoint.rideId === selection.rideId
       ? (rideTrack[hoverPoint.index] ?? null)
@@ -208,32 +187,15 @@ export default function MapView({
 
   const onMapClick = useCallback(
     async (latlng: L.LatLng, zoom: number) => {
-      if (picking) {
-        if (!rideTrack) return;
-        const idx = closestPointIndex(
-          rideTrack,
-          [latlng.lat, latlng.lng],
-          SECTION_CLICK_TOLERANCE_M
-        );
-        if (idx < 0) return;
-        const [lat, lng] = rideTrack[idx]!;
-        const point = { index: idx, lat, lng };
-        setPick((p) => p && (p.start ? { ...p, end: point } : { ...p, start: point }));
-        return;
-      }
       try {
-        const rides = await getRidesNearPoint(
-          latlng.lat,
-          latlng.lng,
-          pixelsToMeters(CLICK_TOLERANCE_PX, latlng.lat, zoom),
-          bikeFilter
-        );
-        setPopup(rides.length > 0 ? { position: [latlng.lat, latlng.lng], rides } : null);
+        const snapM = pixelsToMeters(CLICK_TOLERANCE_PX, latlng.lat, zoom);
+        const rides = await getRidesNearPoint(latlng.lat, latlng.lng, snapM, bikeFilter);
+        setPopup(rides.length > 0 ? { position: [latlng.lat, latlng.lng], snapM, rides } : null);
       } catch (e) {
         toast.show(errorMessage(e), 'error');
       }
     },
-    [picking, rideTrack, bikeFilter, toast]
+    [bikeFilter, toast]
   );
 
   const previewRide = (r: Ride) => {
@@ -244,7 +206,6 @@ export default function MapView({
 
   const clearSelection = () => {
     onClearSelection();
-    resetPicking();
     const s = saved.current;
     saved.current = null;
     if (s && map) {
@@ -252,11 +213,6 @@ export default function MapView({
       setPopup(s.popup);
     }
   };
-
-  const sectionTrack = useMemo(() => {
-    if (!start || !end || !rideTrack) return null;
-    return rideTrack.slice(Math.min(start.index, end.index), Math.max(start.index, end.index) + 1);
-  }, [start, end, rideTrack]);
 
   return (
     <>
@@ -312,31 +268,10 @@ export default function MapView({
           )}
           {rideTrack && <SelectedRideLayer track={rideTrack} />}
           {showDeviation && deviation && <DeviationLayer deviation={deviation} />}
-          {view.showSections && sections && (
-            <SectionsLayer
-              sections={sections}
-              selectedId={selectedSectionId}
-              onSelect={(s) => setSelectedSectionId(s.id)}
-            />
+          {view.showSpots && spots && (
+            <SpotsLayer spots={spots} onDelete={(s) => removeSpot.mutate(s.id)} />
           )}
           {previewTrack && <PreviewLayer track={previewTrack} />}
-          {sectionTrack && <SelectedRideLayer track={sectionTrack} />}
-          {start && (
-            <CircleMarker
-              center={[start.lat, start.lng]}
-              radius={8}
-              pane={PANES.points.name}
-              pathOptions={{ ...POINT_STYLE, fillColor: POINT_COLORS.start }}
-            />
-          )}
-          {end && (
-            <CircleMarker
-              center={[end.lat, end.lng]}
-              radius={8}
-              pane={PANES.points.name}
-              pathOptions={{ ...POINT_STYLE, fillColor: POINT_COLORS.end }}
-            />
-          )}
           {hoverLatLng && (
             <CircleMarker
               center={hoverLatLng}
@@ -349,7 +284,7 @@ export default function MapView({
         </MapPanes>
         {popup && (
           <Popup position={popup.position} eventHandlers={{ remove: () => setPopup(null) }}>
-            <TrackInfoPopup rides={popup.rides} onPreview={previewRide} />
+            <TrackInfoPopup {...popup} onPreview={previewRide} />
           </Popup>
         )}
       </MapContainer>
@@ -358,27 +293,11 @@ export default function MapView({
       <MapStyleControl
         view={view}
         onChange={onViewChange}
-        sectionCount={stats?.sections.total}
+        spotCount={spots?.length}
         center={bounds?.center ?? null}
       />
 
-      {picking && !end && (
-        <div
-          role="status"
-          className="animate-pop-in absolute top-3 left-1/2 z-[1000] flex -translate-x-1/2 items-center gap-3 rounded-lg border border-line bg-panel py-2 pr-2 pl-3 text-sm shadow-float"
-        >
-          <MousePointerClick aria-hidden className="size-4 text-signal" />
-          <span>
-            <span className="text-muted">Step {start ? 2 : 1} of 3 </span>
-            Click the highlighted track to set the {start ? 'end' : 'start'} point
-          </span>
-          <Button size="sm" variant="ghost" onClick={resetPicking}>
-            Cancel
-          </Button>
-        </div>
-      )}
-
-      {(selection.rideId || selection.routeId) && !picking && (
+      {(selection.rideId || selection.routeId) && (
         <div className="absolute bottom-6 left-1/2 z-[1000] -translate-x-1/2">
           <button
             onClick={clearSelection}
@@ -397,6 +316,8 @@ export default function MapView({
           selection.routeId && route
             ? {
                 name: route.name,
+                stars: route.stars,
+                surface: route.surface,
                 rideCount: route.ride_count,
                 deviation: showDeviation ? deviation : undefined,
               }
@@ -404,37 +325,16 @@ export default function MapView({
         }
       />
 
-      {ride && rideTrack && !picking && !selectedSection && (
+      {ride && rideTrack && (
         <RideDetailPanel
           key={ride.id}
           ride={ride}
           showRouteAction={!!ride.route_id && ride.route_id !== selection.routeId}
-          onRateSection={() => setPick({ rideId: ride.id, start: null, end: null })}
           onShowRoute={(routeId) => onShowRoute(routeId, ride.id)}
           onClose={clearSelection}
           onHoverPoint={(index) =>
             setHoverPoint(index === null ? null : { rideId: ride.id, index })
           }
-        />
-      )}
-
-      {start && end && ride && sectionTrack && (
-        <SectionRatingPanel
-          rideId={ride.id}
-          bikeType={ride.bike_type}
-          startPoint={start}
-          endPoint={end}
-          trackSegment={sectionTrack}
-          onCancel={resetPicking}
-          onSave={resetPicking}
-        />
-      )}
-
-      {selectedSection && !picking && (
-        <SectionDetailsPanel
-          key={selectedSection.id}
-          section={selectedSection}
-          onClose={() => setSelectedSectionId(null)}
         />
       )}
     </>

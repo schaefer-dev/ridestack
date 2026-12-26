@@ -1,5 +1,6 @@
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
+import { haversineM } from '../src/geo/geo.ts';
 import { recordIndoorRide } from '../src/garmin/sync.ts';
 import { buildFit } from './helpers/fit.ts';
 import { testApp } from './helpers/context.ts';
@@ -157,7 +158,7 @@ describe('rides API', () => {
     expect((await request(app).get('/api/heatmap/tracks')).body).toEqual([]);
 
     const detail = await request(app).get('/api/rides/indoor-99');
-    expect(detail.body).toMatchObject({ track: [], elevation: [], devices: [], sections: [] });
+    expect(detail.body).toMatchObject({ track: [], elevation: [], devices: [] });
     expect(
       (await request(app).patch('/api/rides/indoor-99').send({ bike_type: 'road' })).status
     ).toBe(400);
@@ -167,7 +168,7 @@ describe('rides API', () => {
     expect((await request(app).get('/api/rides')).body).toHaveLength(0);
   });
 
-  it('counts indoor rides in the stats totals', async () => {
+  it('keeps indoor rides out of the stats totals', async () => {
     const { app, ctx } = await testApp();
     recordIndoorRide(ctx.db, {
       activityId: 7,
@@ -180,7 +181,8 @@ describe('rides API', () => {
     await upload(app, [[gpxFile(LOOP, 0), 'a.gpx']], { bike_type: 'road' });
     const stats = (await request(app).get('/api/heatmap/stats')).body;
     expect(stats.rides).toMatchObject({
-      total: 2,
+      total: 1,
+      total_distance_km: 21,
       by_type: { road: 1, indoor: 1, unassigned: 0 },
     });
     expect(stats.routes).toEqual({ total: 1, repeated: 0 });
@@ -303,6 +305,47 @@ describe('routes API', () => {
     ).toBe(409);
   });
 
+  it('rates routes by field or by a prefix in the name', async () => {
+    const { app, loopRoute, ctx } = await setup();
+    const patch = (body: object) => request(app).patch(`/api/routes/${loopRoute}`).send(body);
+    expect((await patch({ name: '5SG Hausrunde' })).body).toMatchObject({
+      name: 'Hausrunde',
+      stars: 5,
+      surface: 'gravel',
+    });
+    expect((await patch({ stars: 6 })).body).toMatchObject({ stars: 6, surface: 'gravel' });
+    expect((await patch({ surface: null })).body).toMatchObject({ stars: 6, surface: null });
+    expect((await patch({ stars: 7 })).status).toBe(400);
+    expect((await patch({})).status).toBe(400);
+    const rides = (await request(app).get(`/api/rides?route_id=${loopRoute}`)).body;
+    expect(rides[0]).toMatchObject({ route_name: 'Hausrunde', route_stars: 6 });
+
+    ctx.routes.rebuild();
+    expect((await request(app).get(`/api/routes/${loopRoute}`)).body.stars).toBe(6);
+  });
+
+  it('reads the rating from ride titles until the user rates the route', async () => {
+    const { app, ctx } = await testApp();
+    const { body } = await upload(app, [[gpxFile(LOOP, 0, '4SR Waldrunde'), 'a.gpx']]);
+    const id = body.imported[0].route_id;
+    const route = async () => {
+      await ctx.routes.nameRoutes();
+      return (await request(app).get(`/api/routes/${id}`)).body;
+    };
+    expect(await route()).toMatchObject({ name: 'Waldrunde', stars: 4, surface: 'road' });
+    await request(app).patch(`/api/routes/${id}`).send({ stars: null });
+    expect(await route()).toMatchObject({ name: 'Waldrunde', stars: null, surface: 'road' });
+  });
+
+  it('keeps a rating when its route is merged into an unrated one', async () => {
+    const { app, loopRoute, partialRoute } = await setup();
+    await request(app).patch(`/api/routes/${partialRoute}`).send({ stars: 3 });
+    const merged = await request(app)
+      .post(`/api/routes/${partialRoute}/merge`)
+      .send({ into: loopRoute });
+    expect(merged.body.stars).toBe(3);
+  });
+
   it('moves rides manually and keeps that choice through a rebuild', async () => {
     const { app, loopRoute, partialRide, ctx } = await setup();
     await request(app).put(`/api/rides/${partialRide}/route`).send({ route_id: loopRoute });
@@ -334,40 +377,29 @@ describe('routes API', () => {
   });
 });
 
-describe('sections, heatmap and stats API', () => {
-  it('creates sections (index 0 kept), validates input, lists and deletes', async () => {
+describe('spots, heatmap and stats API', () => {
+  it('marks a spot on the closest ridden road, lists and deletes it', async () => {
     const { app } = await testApp();
-    const { body } = await upload(app, [[gpxFile(LOOP, 0), 'a.gpx']]);
-    const rideId = body.imported[0].id;
-    const created = await request(app)
-      .post('/api/sections')
-      .send({
-        ride_id: rideId,
-        start_lat: 47.5,
-        start_lng: 9.5,
-        start_index: 0,
-        end_lat: 47.51,
-        end_lng: 9.51,
-        end_index: 40,
-        track_segment: Array.from({ length: 20_000 }, () => [47.5, 9.5]), // > old 100 kB body limit
-        rating: 'good',
-        bike_type: 'gravel',
-        surface_tags: ['sand'],
-      });
-    expect(created.status).toBe(201);
-    expect(created.body).toMatchObject({ start_index: 0, surface_tags: ['sand'] });
-    expect(created.body.track_segment).toHaveLength(20_000);
+    await upload(app, [[gpxFile(LOOP, 0), 'a.gpx']]);
+    const tap = toLatLng([3000, 80]);
+    const { status, body } = await request(app)
+      .post('/api/spots')
+      .send({ ...tap, tag: 'mud', snap_m: 200 });
+    expect(status).toBe(201);
+    expect(body).toMatchObject({ tag: 'mud', note: null });
+    const road = toLatLng([3000, 0]);
+    expect(haversineM(body.lat, body.lng, road.lat, road.lng)).toBeLessThan(30);
 
     expect(
-      (await request(app).post('/api/sections').send({ ride_id: rideId, rating: 'meh' })).status
+      (
+        await request(app)
+          .post('/api/spots')
+          .send({ ...tap, tag: 'meh' })
+      ).status
     ).toBe(400);
-    const id = created.body.id;
-    expect(
-      (await request(app).put(`/api/sections/${id}`).send({ rating: 'hard' })).body.rating
-    ).toBe('hard');
-    expect((await request(app).get('/api/sections?rating=hard')).body).toHaveLength(1);
-    expect((await request(app).delete(`/api/sections/${id}`)).status).toBe(200);
-    expect((await request(app).delete(`/api/sections/${id}`)).status).toBe(404);
+    expect((await request(app).get('/api/spots')).body).toEqual([body]);
+    expect((await request(app).delete(`/api/spots/${body.id}`)).status).toBe(200);
+    expect((await request(app).delete(`/api/spots/${body.id}`)).status).toBe(404);
   });
 
   it('serves heatmap points, bounds, tracks and stats', async () => {
@@ -405,7 +437,7 @@ describe('sections, heatmap and stats API', () => {
     const { app } = await testApp();
     expect((await request(app).get('/api/nope')).status).toBe(404);
     const bad = await request(app)
-      .post('/api/sections')
+      .post('/api/spots')
       .set('Content-Type', 'application/json')
       .send('{bad');
     expect(bad.status).toBe(400);

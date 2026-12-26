@@ -10,7 +10,7 @@ import {
   type BikeFilter,
   type Ride,
 } from '../../api';
-import type { BikeType } from '../../domain';
+import { rideTitle, ridesFilter, type BikeType } from '../../domain';
 import {
   formatDate,
   formatDuration,
@@ -19,14 +19,13 @@ import {
   formatSpeed,
   formatTime,
 } from '../../format';
-import { rideTitle } from '../../domain';
 import { usePreviewHandlers } from '../../preview';
 import { invalidateRideData, qk } from '../../queryKeys';
 import { useToast } from '../Toast';
-import { BikeChip, BikeSelect, RideCount, RouteName } from '../ui/badges';
+import { BikeChip, BikeDot, BikeSelect, RideCount, RouteName } from '../ui/badges';
 import { useConfirm } from '../ui/Confirm';
 import { cx } from '../ui/cx';
-import { inputClass, SearchInput } from '../ui/fields';
+import { inputClass, SearchInput, ToggleChip } from '../ui/fields';
 import { Menu } from '../ui/Menu';
 import { Metrics } from '../ui/Metrics';
 import { EmptyState, SkeletonRows } from '../ui/states';
@@ -36,6 +35,8 @@ interface Props {
   bikeFilter: BikeFilter;
   /** Distance / elevation bounds from the sidebar's filter panel. */
   metricFilter?: MetricFilter;
+  /** Indoor rides are a separate list, offered when there are any. */
+  indoorCount?: number;
   selectedRideId: string | null;
   onSelectRide(rideId: string | null): void;
   onShowRoute(routeId: string): void;
@@ -44,15 +45,18 @@ interface Props {
 export default function RidesTab({
   bikeFilter,
   metricFilter = EMPTY_METRIC_FILTER,
+  indoorCount = 0,
   selectedRideId,
   onSelectRide,
   onShowRoute,
 }: Props) {
+  const [indoor, setIndoor] = useState(false);
+  const filter = ridesFilter(bikeFilter, indoor);
   const {
     data: rides,
     isLoading,
     isError,
-  } = useQuery({ queryKey: qk.rides(bikeFilter), queryFn: () => getRides(bikeFilter) });
+  } = useQuery({ queryKey: qk.rides(filter), queryFn: () => getRides(filter) });
   // Shares the cache with the Routes tab; used to show how often a ride's route was ridden.
   const { data: routes } = useQuery({ queryKey: qk.routes(null), queryFn: () => getRoutes(null) });
   const routeCounts = useMemo(
@@ -89,11 +93,24 @@ export default function RidesTab({
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
-        {rides && filtered.length !== rides.length && (
-          <div className="tnum text-right text-xs text-faint">
-            {filtered.length} of {rides.length}
-          </div>
-        )}
+        <div className="-ml-1 flex items-center gap-1 empty:hidden">
+          {indoorCount > 0 && (
+            <>
+              <ToggleChip pressed={!indoor} onClick={() => setIndoor(false)}>
+                Outdoor
+              </ToggleChip>
+              <ToggleChip pressed={indoor} onClick={() => setIndoor(true)}>
+                <BikeDot type="indoor" />
+                Indoor <span className="tnum text-faint">{indoorCount}</span>
+              </ToggleChip>
+            </>
+          )}
+          {rides && filtered.length !== rides.length && (
+            <span className="tnum ml-auto text-xs text-faint">
+              {filtered.length} of {rides.length}
+            </span>
+          )}
+        </div>
       </div>
       <div className="flex-1 overflow-y-auto p-1.5">
         {isLoading && <SkeletonRows />}
@@ -177,7 +194,7 @@ function RideCard({
       title: `Delete "${ride.title ?? 'this ride'}"?`,
       message: indoor
         ? 'It is removed from the rides list.'
-        : 'Its rated sections are deleted too.',
+        : 'It is removed from the map and from its route.',
       confirmLabel: 'Delete ride',
       danger: true,
     });
@@ -272,7 +289,12 @@ function RideCard({
             className="-my-0.5 ml-auto flex min-w-0 items-center gap-1.5 rounded-sm px-1 py-0.5 text-xs text-muted hover:bg-panel hover:text-fg"
             title={`Part of route "${ride.route_name}" (ridden ${routeCount}×)`}
           >
-            <RouteName name={ride.route_name ?? 'route'} className="min-w-0" />
+            <RouteName
+              name={ride.route_name ?? 'route'}
+              stars={ride.route_stars}
+              surface={ride.route_surface}
+              className="min-w-0"
+            />
             <RideCount count={routeCount} max={maxCount} />
           </button>
         )}

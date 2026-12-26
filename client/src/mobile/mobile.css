@@ -37,7 +37,8 @@
 
 /* iOS zooms into inputs under 16px; keep form text at 16px on the phone. */
 .mobile-shell input,
-.mobile-shell select {
+.mobile-shell select,
+.mobile-shell textarea {
   font-size: 16px;
 }
 

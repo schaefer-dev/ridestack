@@ -81,6 +81,11 @@ export function LayersPanel({
             checked={view.showAllTracks}
             onChange={(v) => onViewChange({ showAllTracks: v })}
           />
+          <Toggle
+            label="Marked spots"
+            checked={view.showSpots}
+            onChange={(v) => onViewChange({ showSpots: v })}
+          />
         </div>
 
         <h3 className="mt-4 text-sm text-muted">Bikes</h3>

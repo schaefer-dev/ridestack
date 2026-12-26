@@ -10,7 +10,7 @@ export const qk = {
   routes: (bike: BikeFilter) => ['routes', bike] as const,
   route: (id: string | null) => ['route', id] as const,
   routeTracks: (id: string | null) => ['routeTracks', id] as const,
-  sections: (bike: BikeFilter) => ['sections', bike] as const,
+  spots: () => ['spots'] as const,
   heatmap: (bike: BikeFilter) => ['heatmap', bike] as const,
   bounds: (bike: BikeFilter) => ['bounds', bike] as const,
   allTracks: (bike: BikeFilter) => ['allTracks', bike] as const,
@@ -30,7 +30,6 @@ export function invalidateRideData(queryClient: QueryClient): Promise<void> {
     'routes',
     'route',
     'routeTracks',
-    'sections',
     'heatmap',
     'bounds',
     'allTracks',
@@ -59,10 +58,4 @@ export function invalidateRouteData(queryClient: QueryClient): Promise<void> {
   return Promise.all(prefixes.map((p) => queryClient.invalidateQueries({ queryKey: [p] }))).then(
     () => undefined
   );
-}
-
-export function invalidateSectionData(queryClient: QueryClient): Promise<void> {
-  return Promise.all(
-    ['sections', 'ride', 'stats'].map((p) => queryClient.invalidateQueries({ queryKey: [p] }))
-  ).then(() => undefined);
 }

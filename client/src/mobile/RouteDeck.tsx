@@ -1,9 +1,9 @@
 import { Star } from 'lucide-react';
 import { useLayoutEffect, useRef } from 'react';
-import { parseRouteRating, rideTitle, withoutDistance } from '../domain';
+import { rideTitle, routeTitle, SURFACE_LABEL } from '../domain';
 import { formatDate, formatDuration, formatElevation, formatKm, formatRelative } from '../format';
 import { BikeDot, RideCount } from '../components/ui/badges';
-import { BikeDots } from '../components/sidebar/RoutesTab';
+import { BikeDots } from '../components/sidebar/RouteRow';
 import { cx } from '../components/ui/cx';
 import { Metrics } from '../components/ui/Metrics';
 import type { Entry } from './entries';
@@ -155,25 +155,25 @@ function DeckCard({
     );
   }
   const route = entry.route;
-  const rating = parseRouteRating(route.name);
-  const name = withoutDistance((rating ? rating.rest : route.name) ?? '') || 'Unnamed route';
   return (
     <>
       <span className="flex h-4 items-center gap-2">
-        {rating ? (
-          <Stars count={rating.stars} active={active} />
+        {route.stars ? (
+          <Stars count={route.stars} active={active} />
         ) : (
           <span className="text-xs text-faint">Unrated</span>
         )}
-        {rating?.kind && (
-          <span className="text-xs text-muted">{rating.kind === 'gravel' ? 'Gravel' : 'Road'}</span>
+        {route.surface && (
+          <span className="text-xs text-muted">{SURFACE_LABEL[route.surface]}</span>
         )}
         <span className="ml-auto flex items-center gap-2">
           <BikeDots bikeTypes={route.bike_types} />
           {route.ride_count > 1 && <RideCount count={route.ride_count} max={maxCount} />}
         </span>
       </span>
-      <span className="mt-1.5 line-clamp-2 text-lg font-semibold text-fg">{name}</span>
+      <span className="mt-1.5 line-clamp-2 text-lg font-semibold text-fg">
+        {routeTitle(route.name)}
+      </span>
       <Metrics
         className="mt-auto text-sm"
         items={[

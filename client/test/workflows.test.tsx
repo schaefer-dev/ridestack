@@ -2,12 +2,11 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ViewSettings } from '../src/App';
 import type { Bike, Ride, RouteDetail, RouteSummary, Stats, SyncStatus } from '../src/api';
 import { MapStyleControl } from '../src/components/map/MapControls';
 import Sidebar from '../src/components/Sidebar';
-import FavoritesTab from '../src/components/sidebar/FavoritesTab';
 import RidesTab from '../src/components/sidebar/RidesTab';
 import RoutesTab from '../src/components/sidebar/RoutesTab';
 import { ToastProvider } from '../src/components/Toast';
@@ -21,6 +20,7 @@ vi.mock('../src/api', async (importOriginal) => ({
   updateRide: vi.fn(),
   deleteRide: vi.fn(),
   mergeRoutes: vi.fn(),
+  rateRoute: vi.fn(),
   moveRideToRoute: vi.fn(),
   unlinkPlannedRoute: vi.fn(),
   getStats: vi.fn(),
@@ -43,9 +43,11 @@ function wrapper({ children }: { children: ReactNode }) {
 
 const summary = (over: Partial<RouteSummary>): RouteSummary => ({
   id: 'r1',
-  name: '5SG Waldrunde',
+  name: 'Waldrunde',
   name_source: 'user',
   reference_ride_id: 'ride-1',
+  stars: 5,
+  surface: 'gravel',
   ride_count: 2,
   first_ridden: '2024-04-01',
   last_ridden: '2025-06-01T08:00:00.000Z',
@@ -76,7 +78,9 @@ const ride = (over: Partial<Ride>): Ride => ({
   garmin_activity_id: 1,
   hammerhead_activity_id: null,
   route_id: 'r1',
-  route_name: '5SG Waldrunde',
+  route_name: 'Waldrunde',
+  route_stars: 5,
+  route_surface: 'gravel',
   route_similarity: 1,
   route_direction: 'forward',
   route_assignment: 'auto',
@@ -85,7 +89,10 @@ const ride = (over: Partial<Ride>): Ride => ({
   ...over,
 });
 
-const routes = [summary({}), summary({ id: 'r2', name: 'Seerunde', ride_count: 1 })];
+const routes = [
+  summary({}),
+  summary({ id: 'r2', name: 'Seerunde', stars: null, surface: null, ride_count: 1 }),
+];
 
 describe('Route detail', () => {
   beforeEach(() => {
@@ -115,10 +122,14 @@ describe('Route detail', () => {
     return onSelectRoute;
   }
 
-  it('shows the rating as a badge and goes back to the list', async () => {
+  it('rates the route by click and goes back to the list', async () => {
     const onSelectRoute = setup();
-    const heading = await screen.findByRole('heading', { name: /Waldrunde/ });
-    expect(within(heading).getByTitle('5-star route, gravel')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Waldrunde' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '5 stars' })).toHaveAttribute('aria-pressed', 'true');
+    await userEvent.click(screen.getByRole('button', { name: '5 stars' }));
+    expect(api.rateRoute).toHaveBeenCalledWith('r1', { stars: null });
+    await userEvent.click(screen.getByRole('button', { name: 'Road' }));
+    expect(api.rateRoute).toHaveBeenLastCalledWith('r1', { surface: 'road' });
     await userEvent.click(screen.getByRole('button', { name: 'Routes' }));
     expect(onSelectRoute).toHaveBeenCalledWith(null);
   });
@@ -195,7 +206,9 @@ describe('RidesTab', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Ride actions' }));
     await userEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
     const dialog = screen.getByRole('dialog', { name: 'Delete "Waldrunde #1"?' });
-    expect(within(dialog).getByText('Its rated sections are deleted too.')).toBeInTheDocument();
+    expect(
+      within(dialog).getByText('It is removed from the map and from its route.')
+    ).toBeInTheDocument();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     expect(api.deleteRide).not.toHaveBeenCalled();
 
@@ -209,8 +222,25 @@ describe('RidesTab', () => {
     const onShowRoute = setup();
     await userEvent.selectOptions(await screen.findByLabelText('Bike type'), 'road');
     expect(api.updateRide).toHaveBeenCalledWith('ride-1', { bike_type: 'road' });
-    await userEvent.click(screen.getByTitle('Part of route "5SG Waldrunde" (ridden 2×)'));
+    await userEvent.click(screen.getByTitle('Part of route "Waldrunde" (ridden 2×)'));
     expect(onShowRoute).toHaveBeenCalledWith('r1');
+  });
+
+  it('switches between outdoor and indoor rides', async () => {
+    render(
+      <RidesTab
+        bikeFilter={null}
+        indoorCount={3}
+        selectedRideId={null}
+        onSelectRide={vi.fn()}
+        onShowRoute={vi.fn()}
+      />,
+      { wrapper }
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Indoor 3' }));
+    expect(api.getRides).toHaveBeenLastCalledWith(['indoor']);
+    await userEvent.click(screen.getByRole('button', { name: 'Outdoor' }));
+    expect(await screen.findByText('Waldrunde #1')).toBeInTheDocument();
   });
 
   it('renders indoor rides without a bike picker or climb', async () => {
@@ -248,12 +278,21 @@ describe('RidesTab', () => {
   });
 });
 
-describe('FavoritesTab', () => {
+describe('Favorites', () => {
+  afterEach(() => localStorage.clear());
   beforeEach(() => {
+    localStorage.setItem('cycling-archive:favorites-only', 'true');
     vi.mocked(api.getRoutes).mockResolvedValue([
-      summary({ id: 'r1', name: '5SG Waldrunde', ride_count: 4 }),
-      summary({ id: 'r2', name: 'Seerunde', ride_count: 3 }),
-      summary({ id: 'r3', name: '6S Gipfel', ride_count: 1, reference_ride_id: 'ride-9' }),
+      summary({ id: 'r1', name: 'Waldrunde', ride_count: 4 }),
+      summary({ id: 'r2', name: 'Seerunde', stars: null, surface: null, ride_count: 3 }),
+      summary({
+        id: 'r3',
+        name: 'Gipfel',
+        stars: 6,
+        surface: null,
+        ride_count: 1,
+        reference_ride_id: 'ride-9',
+      }),
     ]);
     vi.mocked(api.mergeRoutes).mockResolvedValue(summary({ id: 'r1' }));
   });
@@ -262,7 +301,7 @@ describe('FavoritesTab', () => {
     const onSelectRoute = vi.fn();
     const onSelectRide = vi.fn();
     render(
-      <FavoritesTab
+      <RoutesTab
         bikeFilter={null}
         selection={selection}
         onSelectRoute={onSelectRoute}
@@ -309,11 +348,11 @@ describe('FavoritesTab', () => {
     expect(onSelectRoute).toHaveBeenCalledWith('r3');
   });
 
-  it('filters by surface and explains how to add favorites', async () => {
+  it('filters by surface', async () => {
     setup();
     await screen.findByRole('region', { name: '6 stars' });
     await userEvent.click(screen.getByRole('button', { name: 'Road' }));
-    expect(screen.getByText('No favorites match the search or filter.')).toBeInTheDocument();
+    expect(screen.getByText('No routes match the search or filter.')).toBeInTheDocument();
   });
 });
 
@@ -323,7 +362,7 @@ describe('MapStyleControl', () => {
     showHeatmap: true,
     heatmapIntensity: 50,
     heatmapOpacity: 0.8,
-    showSections: true,
+    showSpots: true,
     showAllTracks: false,
     trackOpacity: 0.85,
     mapSaturation: 100,
@@ -331,7 +370,7 @@ describe('MapStyleControl', () => {
 
   it('switches the base map and toggles layers', async () => {
     const onChange = vi.fn();
-    render(<MapStyleControl view={view} onChange={onChange} sectionCount={3} center={null} />);
+    render(<MapStyleControl view={view} onChange={onChange} spotCount={3} center={null} />);
     await userEvent.click(screen.getByRole('button', { name: 'Map' }));
     expect(screen.getByRole('button', { name: 'Dark' })).toHaveAttribute('aria-pressed', 'true');
     await userEvent.click(screen.getByRole('button', { name: 'Muted light' }));
@@ -354,7 +393,6 @@ describe('Sidebar', () => {
       by_type: { road: 5, gravel: 3, mtb: 2 - unassigned, indoor, unassigned },
     },
     routes: { total: 4, repeated: 2 },
-    sections: { total: 1, by_rating: {} as Stats['sections']['by_rating'] },
   });
   const sync: SyncStatus = {
     garmin: {
@@ -392,10 +430,11 @@ describe('Sidebar', () => {
 
   function setup() {
     const onBikeFilterChange = vi.fn();
+    const onTabChange = vi.fn();
     render(
       <Sidebar
         tab="routes"
-        onTabChange={vi.fn()}
+        onTabChange={onTabChange}
         selection={{ routeId: null, rideId: null }}
         onSelectRide={vi.fn()}
         onSelectRoute={vi.fn()}
@@ -406,18 +445,21 @@ describe('Sidebar', () => {
       />,
       { wrapper }
     );
-    return onBikeFilterChange;
+    return { onBikeFilterChange, onTabChange };
   }
 
-  it('shows a Favorites tab with the number of rated routes', async () => {
+  it('filters the routes to favorites, showing how many there are', async () => {
     vi.mocked(api.getStats).mockResolvedValue(stats(0));
     setup();
-    expect(await screen.findByRole('tab', { name: 'Favorites 1' })).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole('button', { name: 'Favorites 1' }));
+    expect(screen.getByRole('region', { name: '5 stars' })).toBeInTheDocument();
+    expect(screen.queryByText('Seerunde')).not.toBeInTheDocument();
+    localStorage.clear();
   });
 
   it('toggles bike types with counted chips, all on by default', async () => {
     vi.mocked(api.getStats).mockResolvedValue(stats(1));
-    const onBikeFilterChange = setup();
+    const { onBikeFilterChange } = setup();
     const gravel = await screen.findByRole('button', { name: 'Gravel 3' });
     expect(screen.queryByRole('button', { name: /All bikes/ })).not.toBeInTheDocument();
     for (const name of ['Road 5', 'Gravel 3', 'MTB 1', 'Unassigned 1'])
@@ -439,7 +481,7 @@ describe('Sidebar', () => {
     vi.mocked(api.getStats).mockResolvedValue(stats(0));
     vi.mocked(api.getRoutes).mockResolvedValue([
       summary({}),
-      summary({ id: 'r2', name: 'Seerunde', avg_elevation_gain_m: 90 }),
+      summary({ id: 'r2', name: 'Seerunde', stars: null, surface: null, avg_elevation_gain_m: 90 }),
     ]);
     setup();
     expect(await screen.findByText('Seerunde')).toBeInTheDocument();
@@ -470,13 +512,18 @@ describe('Sidebar', () => {
     expect(await screen.findByText(/Garmin sync off/)).toBeInTheDocument();
   });
 
-  it('shows an Indoor bike chip when there are indoor rides', async () => {
-    vi.mocked(api.getStats).mockResolvedValue(stats(0, 2));
-    const onBikeFilterChange = setup();
-    const indoor = await screen.findByRole('button', { name: 'Indoor 2' });
-    expect(indoor).toHaveAttribute('aria-pressed', 'true');
-    await userEvent.click(indoor);
-    expect(onBikeFilterChange).toHaveBeenLastCalledWith(['road', 'gravel', 'mtb']);
+  it('offers a review of suggested names above the routes', async () => {
+    vi.mocked(api.getStats).mockResolvedValue(stats(0));
+    vi.mocked(api.getSuggestions).mockResolvedValue({
+      planned_routes: { count: 9, rated: 4, synced_at: null, error: null },
+      counts: { strong: 2, weak: 0 },
+      groups: [],
+    });
+    const { onTabChange } = setup();
+    await userEvent.click(
+      await screen.findByRole('button', { name: '2 name suggestions from Hammerhead' })
+    );
+    expect(onTabChange).toHaveBeenCalledWith('suggestions');
   });
 
   it('opens the Bikes tab from the garage strip and shows due reminders on the tab', async () => {

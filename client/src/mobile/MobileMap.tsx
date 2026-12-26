@@ -18,6 +18,7 @@ import {
   getRideLine,
   getRoute,
   getRouteTracks,
+  getSpots,
   type BikeFilter,
   type LatLngTuple,
 } from '../api';
@@ -34,6 +35,7 @@ import {
   SelectedRideLayer,
 } from '../components/map/layers';
 import { lineBounds } from '../components/map/mapUtils';
+import { SpotsLayer } from '../components/map/SpotsLayer';
 import { PANES } from '../components/map/panes';
 import type { PreviewTarget } from '../preview';
 import { qk } from '../queryKeys';
@@ -44,7 +46,7 @@ const POINT_STYLE = { color: POINT_COLORS.casing, weight: 2, fillOpacity: 1 };
 const EDGE = 28;
 
 /**
- * The phone map: read only. Shows the selected route/ride, or the deck's active card, and fits it
+ * The phone map. Shows the selected route/ride, or the deck's active card, and fits it
  * into the part of the screen the sheet leaves free. A tap asks for the rides at that spot.
  */
 export default function MobileMap({
@@ -87,6 +89,11 @@ export default function MobileMap({
     queryKey: qk.allTracks(bikeFilter),
     queryFn: () => getAllTracks(bikeFilter),
     enabled: view.showAllTracks,
+  });
+  const { data: spots } = useQuery({
+    queryKey: qk.spots(),
+    queryFn: getSpots,
+    enabled: view.showSpots,
   });
   const { data: ride } = useQuery({
     queryKey: qk.ride(selection.rideId),
@@ -219,6 +226,7 @@ export default function MobileMap({
         {previewTrack && !selection.routeId && !selection.rideId && (
           <PreviewLayer track={previewTrack} />
         )}
+        {view.showSpots && spots && <SpotsLayer spots={spots} radius={10} />}
         {tapPoint && (
           <CircleMarker
             center={tapPoint}

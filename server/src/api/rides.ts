@@ -10,7 +10,7 @@ import { parseFit } from '../parsers/fit.ts';
 import { parseGpx } from '../parsers/gpx.ts';
 import type { ParsedActivity } from '../parsers/parsedActivity.ts';
 import * as rides from '../rides/repo.ts';
-import { bikeTypeFilter, parse, safeJson, upload } from './http.ts';
+import { bikeTypeFilter, parse, upload } from './http.ts';
 
 const idParam = z.object({ id: z.string().min(1) });
 
@@ -58,13 +58,18 @@ export function ridesRouter(ctx: AppContext): Router {
   const router = Router();
 
   const withRouteNames = (rows: rides.RideRow[]) => {
-    const names = new Map(listRouteRows(db).map((r) => [r.id, r.name]));
+    const routes = new Map(listRouteRows(db).map((r) => [r.id, r]));
     const planned = acceptedNames(db);
-    return rows.map((r) => ({
-      ...r,
-      route_name: r.route_id ? (names.get(r.route_id) ?? null) : null,
-      planned_route_name: r.route_id ? (planned.get(r.route_id) ?? null) : null,
-    }));
+    return rows.map((r) => {
+      const route = r.route_id ? routes.get(r.route_id) : undefined;
+      return {
+        ...r,
+        route_name: route?.name ?? null,
+        route_stars: route?.stars ?? null,
+        route_surface: route?.surface ?? null,
+        planned_route_name: route ? (planned.get(route.id) ?? null) : null,
+      };
+    });
   };
 
   router.get('/', (req, res) => {
@@ -167,22 +172,12 @@ export function ridesRouter(ctx: AppContext): Router {
     const ride = rides.getRide(db, id);
     if (!ride) throw new NotFoundError('Ride not found');
     const track = rides.loadTrack(db, id) ?? [];
-    const sections = db
-      .prepare(`SELECT * FROM sections WHERE ride_id = ? ORDER BY created_at`)
-      .all(id) as Array<
-      Record<string, unknown> & { surface_tags: string | null; track_segment: string | null }
-    >;
     const [withName] = withRouteNames([ride]);
     res.json({
       ...withName,
       track: track.map((p) => [p.lat, p.lng]),
       elevation: track.map((p) => p.ele),
       devices: rides.listDevices(db, id),
-      sections: sections.map((s) => ({
-        ...s,
-        surface_tags: safeJson<string[]>(s.surface_tags, []),
-        track_segment: safeJson<[number, number][] | null>(s.track_segment, null),
-      })),
     });
   });
 

@@ -8,7 +8,7 @@ import {
   type SuggestionCandidate,
   type SuggestionGroup,
 } from '../../api';
-import { RefreshCw, Sparkles } from 'lucide-react';
+import { ChevronLeft, RefreshCw, Sparkles } from 'lucide-react';
 import { formatDate, formatKm, formatRelative } from '../../format';
 import { invalidateRouteData, qk } from '../../queryKeys';
 import { usePersistentState } from '../../usePersistentState';
@@ -21,6 +21,7 @@ import { EmptyState, SkeletonRows } from '../ui/states';
 
 interface Props {
   selectedRouteId: string | null;
+  onBack(): void;
   onSelectRoute(routeId: string | null): void;
 }
 
@@ -30,7 +31,7 @@ type Decision = { kind: 'accept' | 'reject'; routeId: string; candidate: Suggest
  * Planned Hammerhead route names suggested for route groups, for review. Nothing is applied
  * until the user clicks Accept on a candidate.
  */
-export default function SuggestionsTab({ selectedRouteId, onSelectRoute }: Props) {
+export default function SuggestionsTab({ selectedRouteId, onBack, onSelectRoute }: Props) {
   const queryClient = useQueryClient();
   const toast = useToast();
   const [includeWeak, setIncludeWeak] = usePersistentState('suggestions-include-weak', false);
@@ -64,6 +65,15 @@ export default function SuggestionsTab({ selectedRouteId, onSelectRoute }: Props
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="space-y-2.5 border-b border-line p-3 text-xs text-muted">
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={onBack}
+          icon={<ChevronLeft aria-hidden className="size-4" />}
+          className="-my-1 -ml-1"
+        >
+          Routes
+        </Button>
         <p>
           Your rated Hammerhead planned routes (names starting with 1S…6S, optionally G/R), matched
           to route groups by distance and by when you rode them. Nothing changes until you accept a

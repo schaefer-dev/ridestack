@@ -53,12 +53,12 @@ export function ZoomControls({
 export function MapStyleControl({
   view,
   onChange,
-  sectionCount,
+  spotCount,
   center,
 }: {
   view: ViewSettings;
   onChange(patch: Partial<ViewSettings>): void;
-  sectionCount: number | undefined;
+  spotCount: number | undefined;
   center: LatLngTuple | null;
 }) {
   return (
@@ -187,14 +187,14 @@ export function MapStyleControl({
               )}
             </div>
             <Switch
-              label="Rated sections"
+              label="Marked spots"
               hint={
-                sectionCount !== undefined && (
-                  <span className="tnum text-2xs text-faint">{sectionCount}</span>
+                spotCount !== undefined && (
+                  <span className="tnum text-2xs text-faint">{spotCount}</span>
                 )
               }
-              checked={view.showSections}
-              onChange={(v) => onChange({ showSections: v })}
+              checked={view.showSpots}
+              onChange={(v) => onChange({ showSpots: v })}
             />
           </fieldset>
         </div>

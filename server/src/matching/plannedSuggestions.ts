@@ -11,17 +11,15 @@
  * Elevation gain is only a weak check: rides recorded 12–72 % more than planned.
  */
 import { isGenericTitle, titleBase } from './naming.ts';
+import { parseRatedName } from './rating.ts';
 
 /**
- * The user's naming convention for routes worth keeping: a star rating "1S"…"6S", optionally
- * followed by G (gravel) or R (road), e.g. "6S Ost 65k Waldtour", "5SR Rennrad Nied", "6SG …".
+ * Only planned routes with a rating in their name ("1S"…"6S", see rating.ts) are worth keeping.
  * Every other planned route is temporary and is not suggested (for now). "?S" (no rating yet)
  * does not count either.
  */
-export const RATED_ROUTE_NAME = /^\s*[1-6]S[GR]?(?![\p{L}\p{N}])/u;
-
 export function isRatedRouteName(name: string | null | undefined): boolean {
-  return RATED_ROUTE_NAME.test(name ?? '');
+  return parseRatedName(name) !== null;
 }
 
 /** Group distance may be this much shorter / longer than the plan. */
@@ -166,8 +164,7 @@ function scoreCandidate(group: GroupStats, p: PlannedRoute): Omit<Candidate, 'ot
 }
 
 /**
- * Candidate planned routes per eligible group: only rated planned routes ("5S …", see
- * RATED_ROUTE_NAME); groups the user renamed, or that already have an accepted planned route, get
+ * Candidate planned routes per eligible group: only rated planned routes ("5S …"); groups the user renamed, or that already have an accepted planned route, get
  * none. Strong candidates are always listed; weak ones only with
  * `includeWeak` (then at most MAX_CANDIDATES per group). Groups with a strong candidate first.
  */

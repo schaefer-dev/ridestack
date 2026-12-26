@@ -1,37 +1,46 @@
 import { useQuery } from '@tanstack/react-query';
-import { Route as RouteIcon } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { Route as RouteIcon, Star } from 'lucide-react';
+import { useMemo, useState, type ReactNode } from 'react';
 import type { Selection } from '../../App';
-import { getRoutes, type BikeFilter, type RouteSummary } from '../../api';
-import { BIKE, type BikeType } from '../../domain';
-import { formatElevation, formatKm, formatRelative } from '../../format';
-import { usePreviewHandlers } from '../../preview';
+import { getRoutes, type BikeFilter } from '../../api';
 import { qk } from '../../queryKeys';
-import { BikeDot, RideCount, RouteName } from '../ui/badges';
-import { Select, SearchInput, Switch } from '../ui/fields';
-import { Metrics } from '../ui/Metrics';
+import { usePersistentState } from '../../usePersistentState';
+import { Select, SearchInput, Switch, ToggleChip } from '../ui/fields';
 import { EmptyState, SkeletonRows } from '../ui/states';
+import FavoriteList from './FavoriteList';
+import { countFavorites, favoriteGroups, type FavoriteKind } from './favorites';
 import { EMPTY_METRIC_FILTER, matchesMetrics, type MetricFilter } from './metricFilter';
 import RouteDetail from './RouteDetail';
+import { RouteRow } from './RouteRow';
 import { SORT_LABELS, sortRoutes, type SortKey } from './routeSort';
+
+const KINDS: Array<{ value: FavoriteKind; label: string }> = [
+  { value: 'all', label: 'All' },
+  { value: 'gravel', label: 'Gravel' },
+  { value: 'road', label: 'Road' },
+];
 
 interface Props {
   bikeFilter: BikeFilter;
   /** Distance / elevation bounds from the sidebar's filter panel (matched on route averages). */
   metricFilter?: MetricFilter;
   selection: Selection;
+  /** Shown above the list, e.g. that there are names to review. */
+  hint?: ReactNode;
   onSelectRoute(routeId: string | null): void;
   onSelectRide(rideId: string | null, routeId?: string | null): void;
 }
 
 /**
- * Route list; a selected route opens as a detail view. The list stays mounted (hidden) meanwhile,
- * so search, sort and scroll position survive the round trip.
+ * Route list, or only the rated routes grouped by stars; a selected route opens as a detail view.
+ * The list stays mounted (hidden) meanwhile, so search, sort and scroll position survive the
+ * round trip.
  */
 export default function RoutesTab({
   bikeFilter,
   metricFilter = EMPTY_METRIC_FILTER,
   selection,
+  hint,
   onSelectRoute,
   onSelectRide,
 }: Props) {
@@ -46,6 +55,8 @@ export default function RoutesTab({
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState<SortKey>('last');
   const [repeatedOnly, setRepeatedOnly] = useState(false);
+  const [favoritesOnly, setFavoritesOnly] = usePersistentState('favorites-only', false);
+  const [kind, setKind] = useState<FavoriteKind>('all');
 
   const visible = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -57,6 +68,18 @@ export default function RoutesTab({
     );
     return sortRoutes(filtered, sort);
   }, [routes, search, sort, repeatedOnly, metricFilter]);
+  const favorites = useMemo(
+    () =>
+      favoriteGroups(
+        (routes ?? []).filter((r) =>
+          matchesMetrics(r.avg_distance_km, r.avg_elevation_gain_m, metricFilter)
+        ),
+        kind,
+        search
+      ),
+    [routes, kind, search, metricFilter]
+  );
+  const shown = favoritesOnly ? favorites.length : visible.length;
   const maxCount = useMemo(() => Math.max(1, ...(routes ?? []).map((r) => r.ride_count)), [routes]);
 
   const detailId = selection.routeId;
@@ -70,47 +93,88 @@ export default function RoutesTab({
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
-          <div className="flex items-center gap-3">
-            <Select
-              aria-label="Sort routes"
-              value={sort}
-              onChange={(e) => setSort(e.target.value as SortKey)}
-              className="w-36"
-            >
-              {(Object.keys(SORT_LABELS) as SortKey[]).map((k) => (
-                <option key={k} value={k}>
-                  {SORT_LABELS[k]}
-                </option>
-              ))}
-            </Select>
-            <Switch
-              label="Ridden more than once"
-              checked={repeatedOnly}
-              onChange={setRepeatedOnly}
-              className="text-xs"
-            />
+          <div className="-mx-1 flex items-center gap-1">
+            <ToggleChip pressed={favoritesOnly} onClick={() => setFavoritesOnly((on) => !on)}>
+              <Star aria-hidden className="size-3.5" />
+              Favorites
+              {routes && (
+                <>
+                  {' '}
+                  <span className="tnum text-faint">{countFavorites(routes)}</span>
+                </>
+              )}
+            </ToggleChip>
+            {favoritesOnly && (
+              <div role="group" aria-label="Filter favorites by surface" className="flex gap-1">
+                {KINDS.map((k) => (
+                  <ToggleChip
+                    key={k.value}
+                    pressed={kind === k.value}
+                    onClick={() => setKind(k.value)}
+                  >
+                    {k.label}
+                  </ToggleChip>
+                ))}
+              </div>
+            )}
           </div>
+          {!favoritesOnly && (
+            <div className="flex items-center gap-3">
+              <Select
+                aria-label="Sort routes"
+                value={sort}
+                onChange={(e) => setSort(e.target.value as SortKey)}
+                className="w-36"
+              >
+                {(Object.keys(SORT_LABELS) as SortKey[]).map((k) => (
+                  <option key={k} value={k}>
+                    {SORT_LABELS[k]}
+                  </option>
+                ))}
+              </Select>
+              <Switch
+                label="Ridden more than once"
+                checked={repeatedOnly}
+                onChange={setRepeatedOnly}
+                className="text-xs"
+              />
+            </div>
+          )}
         </div>
         <div className="flex-1 overflow-y-auto p-1.5">
+          {hint}
           {isLoading && <SkeletonRows />}
           {isError && (
             <EmptyState tone="danger">Could not load routes. Is the server running?</EmptyState>
           )}
-          {routes && visible.length === 0 && (
-            <EmptyState icon={<RouteIcon />}>
+          {routes && shown === 0 && (
+            <EmptyState icon={favoritesOnly ? <Star /> : <RouteIcon />}>
               {routes.length === 0
                 ? 'No routes yet. Routes appear once rides are imported or synced.'
-                : 'No routes match the search or filter.'}
+                : favoritesOnly && countFavorites(routes) === 0
+                  ? 'No favorites yet. Open a route and give it stars.'
+                  : 'No routes match the search or filter.'}
             </EmptyState>
           )}
-          {visible.map((route) => (
-            <RouteRow
-              key={route.id}
-              route={route}
+          {favoritesOnly ? (
+            <FavoriteList
+              groups={favorites}
+              allRoutes={routes ?? []}
               maxCount={maxCount}
-              onSelect={() => onSelectRoute(route.id)}
+              selectedRideId={selection.rideId}
+              onSelectRoute={onSelectRoute}
+              onSelectRide={onSelectRide}
             />
-          ))}
+          ) : (
+            visible.map((route) => (
+              <RouteRow
+                key={route.id}
+                route={route}
+                maxCount={maxCount}
+                onSelect={() => onSelectRoute(route.id)}
+              />
+            ))
+          )}
         </div>
       </div>
       {detailId && (
@@ -128,54 +192,5 @@ export default function RoutesTab({
         />
       )}
     </>
-  );
-}
-
-export function BikeDots({ bikeTypes }: { bikeTypes: string | null }) {
-  const types = (bikeTypes ?? '').split(',').filter((t): t is BikeType => t in BIKE);
-  return (
-    <span className="flex shrink-0 gap-1" title={types.map((t) => BIKE[t].label).join(', ')}>
-      {types.map((t) => (
-        <BikeDot key={t} type={t} />
-      ))}
-    </span>
-  );
-}
-
-export function RouteRow({
-  route,
-  maxCount,
-  onSelect,
-}: {
-  route: RouteSummary;
-  maxCount: number;
-  onSelect(): void;
-}) {
-  const preview = usePreviewHandlers({ kind: 'route', id: route.id });
-  return (
-    <button
-      {...preview}
-      onClick={onSelect}
-      className="w-full rounded-md px-3 py-2.5 text-left transition-colors hover:bg-raised"
-    >
-      <span className="flex items-center gap-2">
-        <RouteName name={route.name} className="flex-1 text-sm font-medium text-fg" />
-        <BikeDots bikeTypes={route.bike_types} />
-        {route.ride_count > 1 && <RideCount count={route.ride_count} max={maxCount} />}
-      </span>
-      {route.planned_route_name && (
-        <span className="mt-0.5 block truncate text-xs text-signal/80">
-          Planned: {route.planned_route_name}
-        </span>
-      )}
-      <Metrics
-        className="mt-1"
-        items={[
-          formatKm(route.avg_distance_km, 0),
-          formatElevation(route.avg_elevation_gain_m),
-          route.last_ridden && `last ${formatRelative(route.last_ridden)}`,
-        ]}
-      />
-    </button>
   );
 }

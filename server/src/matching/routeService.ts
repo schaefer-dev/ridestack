@@ -27,6 +27,7 @@ import {
   uniqueName,
 } from './naming.ts';
 import * as plannedRepo from './plannedRepo.ts';
+import { parseRatedName, type RouteSurface } from './rating.ts';
 import * as routes from './routeRepo.ts';
 import { DEFAULT_MATCH_SETTINGS, findDeviations, type MatchSettings } from './similarity.ts';
 
@@ -110,6 +111,7 @@ export class RouteService {
     const fixed = new Map(manual.map((m) => [m.id, m.route_id]));
     const clusters = clusterRides(shapes, this.#settings, fixed);
 
+    const oldRoutes = new Map(routes.listRouteRows(db).map((r) => [r.id, r]));
     const previous = new Map<string, string>(); // ride -> old route
     for (const r of stmt(
       db,
@@ -130,6 +132,7 @@ export class RouteService {
           b.members.length - a.members.length ||
           a.key.localeCompare(b.key)
       );
+      const origins = new Map<string, string[]>(); // route -> old routes of its rides
       for (const c of ordered) {
         const votes = new Map<string, number>();
         for (const m of c.members) {
@@ -150,8 +153,17 @@ export class RouteService {
           const assignment = fixed.has(m.rideId) ? 'manual' : 'auto';
           routes.assignRideToRoute(db, m.rideId, routeId, m, assignment);
         }
+        origins.set(
+          routeId,
+          c.members.flatMap((m) => previous.get(m.rideId) ?? [])
+        );
       }
       routes.deleteEmptyRoutes(db);
+      for (const [routeId, from] of origins) {
+        for (const old of new Set(from)) {
+          if (!routes.getRoute(db, old)) this.#inheritRating(oldRoutes.get(old), routeId);
+        }
+      }
     })();
 
     const ms = Date.now() - started;
@@ -170,6 +182,7 @@ export class RouteService {
       throw new NotFoundError('Route not found');
     return db.transaction(() => {
       const from = ride.route_id;
+      const fromRow = from ? routes.getRoute(db, from) : undefined;
       let target = targetRouteId;
       if (!target) {
         target = randomUUID();
@@ -179,7 +192,10 @@ export class RouteService {
       stmt(db, `UPDATE rides SET route_assignment = 'manual' WHERE route_id = ?`).run(target);
       routes.assignRideToRoute(db, rideId, target, null, 'manual');
       this.recenterRoute(target);
-      if (from && from !== target) this.recenterRoute(from);
+      if (from && from !== target) {
+        this.recenterRoute(from);
+        if (!routes.getRoute(db, from)) this.#inheritRating(fromRow, target);
+      }
       return target;
     })();
   }
@@ -188,7 +204,8 @@ export class RouteService {
   mergeRoutes(sourceId: string, targetId: string): void {
     const db = this.#db;
     if (sourceId === targetId) return;
-    if (!routes.getRoute(db, sourceId) || !routes.getRoute(db, targetId)) {
+    const source = routes.getRoute(db, sourceId);
+    if (!source || !routes.getRoute(db, targetId)) {
       throw new NotFoundError('Route not found');
     }
     db.transaction(() => {
@@ -197,33 +214,67 @@ export class RouteService {
         `UPDATE rides SET route_id = ?, route_assignment = 'manual' WHERE route_id IN (?, ?)`
       ).run(targetId, sourceId, targetId);
       routes.deleteRoute(db, sourceId);
+      this.#inheritRating(source, targetId);
       this.recenterRoute(targetId);
     })();
   }
 
+  /** Renames a route. A rating typed in front ("5SG …") is stored as such, not as part of the name. */
   rename(routeId: string, name: string): void {
     const db = this.#db;
-    if (!routes.getRoute(db, routeId)) throw new NotFoundError('Route not found');
-    const trimmed = name.trim();
-    if (routes.isNameTaken(db, trimmed, routeId))
+    const route = routes.getRoute(db, routeId);
+    if (!route) throw new NotFoundError('Route not found');
+    const rated = parseRatedName(name);
+    const next = (rated ? rated.rest || route.name : null) ?? name.trim();
+    if (routes.isNameTaken(db, next, routeId))
       throw new ConflictError('Another route already has this name');
-    routes.setRouteName(db, routeId, trimmed, 'user');
+    routes.setRouteName(db, routeId, next, 'user');
+    if (rated) this.rate(routeId, rated.surface ? rated : { stars: rated.stars });
+  }
+
+  /** The user's rating; fields left out stay as they are, null clears them. */
+  rate(routeId: string, patch: { stars?: number | null; surface?: RouteSurface | null }): void {
+    const db = this.#db;
+    const route = routes.getRoute(db, routeId);
+    if (!route) throw new NotFoundError('Route not found');
+    const { stars = route.stars, surface = route.surface } = patch;
+    routes.setRouteRating(db, routeId, { stars, surface }, 'user');
+  }
+
+  /** Takes over a rating read from a name, unless the user rated the route by hand. */
+  #rateFromName(route: routes.RouteRow, rated: ReturnType<typeof parseRatedName>): boolean {
+    if (!rated || route.rating_source === 'user') return false;
+    if (route.stars === rated.stars && route.surface === rated.surface) return false;
+    routes.setRouteRating(this.#db, route.id, rated, 'name');
+    return true;
+  }
+
+  /** An unrated route keeps the rating of a route that was absorbed into it. */
+  #inheritRating(from: routes.RouteRow | undefined, intoId: string): void {
+    const into = routes.getRoute(this.#db, intoId);
+    if (!from?.rating_source || !into || into.rating_source) return;
+    routes.setRouteRating(this.#db, intoId, from, from.rating_source);
   }
 
   // ---- planned-route suggestions (explicit user decisions only) --------------------------------
 
   /**
    * The user accepted a suggested planned route: the group takes its name (protected like a
-   * manual rename) and is linked to it, so its rides show the planned route.
+   * manual rename) and rating and is linked to it, so its rides show the planned route.
    */
   acceptPlannedName(routeId: string, plannedRouteId: string, score: number | null = null): string {
     const db = this.#db;
-    if (!routes.getRoute(db, routeId)) throw new NotFoundError('Route not found');
+    const route = routes.getRoute(db, routeId);
+    if (!route) throw new NotFoundError('Route not found');
     const planned = plannedRepo.getPlannedRoute(db, plannedRouteId);
     if (!planned?.name?.trim()) throw new NotFoundError('Planned route not found');
     return db.transaction(() => {
       plannedRepo.saveDecision(db, routeId, plannedRouteId, 'accepted', score);
-      const name = uniqueName(planned.name!.trim(), (n) => routes.isNameTaken(db, n, routeId));
+      const rated = parseRatedName(planned.name);
+      this.#rateFromName(route, rated);
+      const name = uniqueName(rated?.rest || planned.name!.trim(), (n) =>
+        routes.isNameTaken(db, n, routeId)
+      );
       routes.setRouteName(db, routeId, name, 'user');
       return name;
     })();
@@ -291,7 +342,9 @@ export class RouteService {
       let next: { name: string; source: routes.NameSource } | null;
 
       if (titleName) {
-        next = { name: titleName, source: 'title' };
+        const rated = parseRatedName(titleName);
+        if (this.#rateFromName(route, rated)) changed++;
+        next = { name: rated?.rest || titleName, source: 'title' };
       } else if (route.name_source === 'geo' && route.name) {
         continue; // stable: don't re-geocode routes that already have a place name
       } else {

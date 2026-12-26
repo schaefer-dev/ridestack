@@ -161,6 +161,31 @@ describe('migrations', () => {
     ).toBeUndefined();
   });
 
+  it('splits ratings off route names and turns sections into spots', async () => {
+    const db = openDatabase(':memory:');
+    await migrate(db, { list: migrations.filter((m) => m.version <= 7) });
+    const add = db.prepare(`INSERT INTO routes (id, name, name_source) VALUES (?, ?, ?)`);
+    add.run('a', '6SG Waldrunde', 'title');
+    add.run('b', '4S waldrunde', 'user');
+    add.run('c', 'Seerunde · 40 km', 'geo');
+    db.prepare(
+      `INSERT INTO sections (id, start_lat, start_lng, end_lat, end_lng, track_segment, rating,
+         bike_type, surface_tags, notes)
+       VALUES ('s', 1, 2, 3, 4, '[[1,2],[2,3],[3,4]]', 'hard', 'gravel', '["sand"]', 'deep')`
+    ).run();
+    await migrate(db);
+    expect(
+      db.prepare(`SELECT id, name, stars, surface, rating_source FROM routes ORDER BY id`).all()
+    ).toEqual([
+      { id: 'a', name: 'Waldrunde', stars: 6, surface: 'gravel', rating_source: 'name' },
+      { id: 'b', name: 'waldrunde (2)', stars: 4, surface: null, rating_source: 'user' },
+      { id: 'c', name: 'Seerunde · 40 km', stars: null, surface: null, rating_source: null },
+    ]);
+    expect(db.prepare(`SELECT lat, lng, tag, note FROM spots`).all()).toEqual([
+      { lat: 2, lng: 3, tag: 'loose_gravel', note: 'deep' },
+    ]);
+  });
+
   it('is a no-op when everything is applied, and works on a fresh database', async () => {
     const db = openDatabase(':memory:');
     expect(await migrate(db)).toEqual(migrations.map((m) => m.version));

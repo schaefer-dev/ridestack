@@ -1,8 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
-import { SlidersHorizontal, Upload } from 'lucide-react';
-import { useMemo, useState, type ChangeEvent } from 'react';
+import { ChevronRight, SlidersHorizontal, Sparkles, Upload } from 'lucide-react';
+import { useState, type ChangeEvent } from 'react';
 import type { Selection } from '../App';
-import { getBikes, getRoutes, getStats, getSuggestions, type BikeFilter, type Stats } from '../api';
+import { getBikes, getStats, getSuggestions, type BikeFilter, type Stats } from '../api';
 import {
   BIKE,
   BIKE_TYPES,
@@ -14,14 +14,7 @@ import { TABS, type AppTab } from '../nav';
 import { qk } from '../queryKeys';
 import BikesView from './bikes/BikesView';
 import GarageStrip from './bikes/GarageStrip';
-import { countFavorites } from './sidebar/favorites';
-import FavoritesTab from './sidebar/FavoritesTab';
-import {
-  activeMetricCount,
-  EMPTY_METRIC_FILTER,
-  matchesMetrics,
-  type MetricFilter,
-} from './sidebar/metricFilter';
+import { activeMetricCount, EMPTY_METRIC_FILTER, type MetricFilter } from './sidebar/metricFilter';
 import RidesTab from './sidebar/RidesTab';
 import RoutesTab from './sidebar/RoutesTab';
 import SuggestionsTab from './sidebar/SuggestionsTab';
@@ -45,12 +38,10 @@ interface Props {
   onImportClick(): void;
 }
 
-const TAB_LABEL: Record<AppTab, string> = {
+const TAB_LABEL: Record<(typeof TABS)[number], string> = {
   routes: 'Routes',
-  favorites: 'Favorites',
   rides: 'Rides',
   bikes: 'Bikes',
-  suggestions: 'Suggestions',
 };
 
 export default function Sidebar(props: Props) {
@@ -58,36 +49,21 @@ export default function Sidebar(props: Props) {
   // Shared with the Bikes tab and the garage strip.
   const { data: bikes } = useQuery({ queryKey: qk.bikes(), queryFn: getBikes });
   const dueReminders = bikes?.reduce((n, b) => n + b.open_tasks.length, 0) ?? 0;
-  // Same query the Suggestions tab uses by default, so the badge and the list agree.
+  // Same query the review uses by default, so the hint and the list agree.
   const { data: suggestions } = useQuery({
     queryKey: qk.suggestions(false),
     queryFn: () => getSuggestions(false),
   });
-  // Shared with the Routes and Favorites tabs (same query key).
-  const { data: routes } = useQuery({
-    queryKey: qk.routes(props.bikeFilter),
-    queryFn: () => getRoutes(props.bikeFilter),
-  });
   // Distance / elevation bounds for the lists (not the map); the panel starts collapsed.
   const [metricFilter, setMetricFilter] = useState<MetricFilter>(EMPTY_METRIC_FILTER);
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const favoriteCount = useMemo(
-    () =>
-      routes &&
-      countFavorites(
-        routes.filter((r) =>
-          matchesMetrics(r.avg_distance_km, r.avg_elevation_gain_m, metricFilter)
-        )
-      ),
-    [routes, metricFilter]
-  );
-  const badge: Record<AppTab, number | undefined> = {
+  const badge: Record<(typeof TABS)[number], number | undefined> = {
     routes: stats?.routes.total,
-    favorites: favoriteCount,
     rides: stats?.rides.total,
     bikes: dueReminders > 0 ? dueReminders : undefined,
-    suggestions: suggestions?.counts.strong,
   };
+
+  const tab = props.tab === 'suggestions' ? 'routes' : props.tab;
 
   return (
     <aside className="flex h-full min-h-0 w-[380px] shrink-0 flex-col border-r border-line bg-panel max-[1100px]:w-[340px]">
@@ -129,8 +105,8 @@ export default function Sidebar(props: Props) {
         role="tablist"
       >
         {TABS.map((t) => {
-          const selected = props.tab === t;
-          const highlight = (t === 'bikes' || t === 'suggestions') && (badge[t] ?? 0) > 0;
+          const selected = tab === t;
+          const highlight = t === 'bikes' && (badge[t] ?? 0) > 0;
           return (
             <button
               key={t}
@@ -164,7 +140,7 @@ export default function Sidebar(props: Props) {
       <div
         id="sidebar-panel"
         role="tabpanel"
-        aria-labelledby={`tab-${props.tab}`}
+        aria-labelledby={`tab-${tab}`}
         className="flex min-h-0 flex-1 flex-col"
       >
         {props.tab === 'routes' ? (
@@ -172,14 +148,13 @@ export default function Sidebar(props: Props) {
             bikeFilter={props.bikeFilter}
             metricFilter={metricFilter}
             selection={props.selection}
-            onSelectRoute={props.onSelectRoute}
-            onSelectRide={props.onSelectRide}
-          />
-        ) : props.tab === 'favorites' ? (
-          <FavoritesTab
-            bikeFilter={props.bikeFilter}
-            metricFilter={metricFilter}
-            selection={props.selection}
+            hint={
+              <SuggestionsHint
+                strong={suggestions?.counts.strong ?? 0}
+                planned={suggestions?.planned_routes.rated ?? 0}
+                onOpen={() => props.onTabChange('suggestions')}
+              />
+            }
             onSelectRoute={props.onSelectRoute}
             onSelectRide={props.onSelectRide}
           />
@@ -188,12 +163,14 @@ export default function Sidebar(props: Props) {
         ) : props.tab === 'suggestions' ? (
           <SuggestionsTab
             selectedRouteId={props.selection.routeId}
+            onBack={() => props.onTabChange('routes')}
             onSelectRoute={props.onSelectRoute}
           />
         ) : (
           <RidesTab
             bikeFilter={props.bikeFilter}
             metricFilter={metricFilter}
+            indoorCount={stats?.rides.by_type.indoor ?? 0}
             selectedRideId={props.selection.rideId}
             onSelectRide={(id) => props.onSelectRide(id)}
             onShowRoute={props.onShowRoute}
@@ -201,6 +178,37 @@ export default function Sidebar(props: Props) {
         )}
       </div>
     </aside>
+  );
+}
+
+/** Way into the review of suggested names; quiet unless there is something worth a look. */
+function SuggestionsHint({
+  strong,
+  planned,
+  onOpen,
+}: {
+  strong: number;
+  planned: number;
+  onOpen(): void;
+}) {
+  if (strong === 0 && planned === 0) return null;
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className={cx(
+        'mb-1 flex w-full items-center gap-2 rounded-md px-3 text-left text-xs transition-colors hover:bg-raised',
+        strong > 0 ? 'border border-signal/30 bg-signal/10 py-2 text-fg' : 'py-1 text-faint'
+      )}
+    >
+      <Sparkles aria-hidden className="size-3.5 shrink-0" />
+      <span className="flex-1">
+        {strong > 0
+          ? `${strong} name suggestion${strong === 1 ? '' : 's'} from Hammerhead`
+          : 'Names from Hammerhead'}
+      </span>
+      <ChevronRight aria-hidden className="size-3.5 shrink-0" />
+    </button>
   );
 }
 
@@ -262,11 +270,9 @@ function BikeFilterChips({
   value: BikeFilter;
   onChange(filter: BikeFilter): void;
 }) {
-  // Indoor and unassigned are only offered while there are such rides.
-  const showIndoor = (stats?.rides.by_type.indoor ?? 0) > 0;
+  // Unassigned is only offered while there are such rides.
   const showUnassigned = (stats?.rides.by_type.unassigned ?? 0) > 0;
   const visible: BikeFilterValue[] = [...BIKE_TYPES];
-  if (showIndoor) visible.push('indoor');
   if (showUnassigned) visible.push('unassigned');
   const toggle = (v: BikeFilterValue) => onChange(toggleBikeFilter(value, v, visible));
   const count = (n: number | undefined) =>
@@ -289,17 +295,6 @@ function BikeFilterChips({
           {count(stats?.rides.by_type[t])}
         </ToggleChip>
       ))}
-      {showIndoor && (
-        <ToggleChip
-          pressed={bikeFilterIncludes(value, 'indoor')}
-          onClick={() => toggle('indoor')}
-          title="Indoor rides without GPS"
-        >
-          <BikeDot type="indoor" />
-          Indoor
-          {count(stats?.rides.by_type.indoor)}
-        </ToggleChip>
-      )}
       {showUnassigned && (
         <ToggleChip
           pressed={bikeFilterIncludes(value, 'unassigned')}

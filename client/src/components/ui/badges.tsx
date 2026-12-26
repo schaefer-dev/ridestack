@@ -5,9 +5,9 @@ import {
   bikeColor,
   bikeLabel,
   heatColor,
-  parseRouteRating,
-  withoutDistance,
+  routeTitle,
   type BikeType,
+  type RouteSurface,
 } from '../../domain';
 import { cx } from './cx';
 
@@ -71,37 +71,40 @@ export function BikeSelect({
   );
 }
 
-/** "★5 G" badge for a parsed route rating. */
-export function StarBadge({ stars, kind }: { stars: number; kind: 'gravel' | 'road' | null }) {
-  const kindLabel = kind === 'gravel' ? 'gravel' : kind === 'road' ? 'road' : null;
+/** "★5 G" badge for a rated route. */
+export function StarBadge({ stars, surface }: { stars: number; surface?: RouteSurface | null }) {
   return (
     <span
-      title={`${stars}-star route${kindLabel ? `, ${kindLabel}` : ''}`}
+      title={`${stars}-star route${surface ? `, ${surface}` : ''}`}
       className="tnum inline-flex shrink-0 items-center gap-0.5 rounded-sm bg-heat-3/12 px-1 py-px text-2xs font-semibold text-heat-3"
     >
       <Star aria-hidden className="size-2.5 fill-current" />
       {stars}
-      {kind && (
-        <span className="ml-0.5 font-medium text-heat-3/70">{kind === 'gravel' ? 'G' : 'R'}</span>
+      {surface && (
+        <span className="ml-0.5 font-medium text-heat-3/70">
+          {surface === 'gravel' ? 'G' : 'R'}
+        </span>
       )}
     </span>
   );
 }
 
-/** A route name with its rating prefix shown as a badge. The text keeps its own element. */
+/** A route name behind its star badge. The text keeps its own element. */
 export function RouteName({
   name,
+  stars,
+  surface,
   className,
 }: {
   name: string | null | undefined;
+  stars?: number | null;
+  surface?: RouteSurface | null;
   className?: string;
 }) {
-  const rating = parseRouteRating(name);
-  const text = withoutDistance((rating ? rating.rest : name) ?? '') || 'Unnamed route';
   return (
     <span className={cx('flex min-w-0 items-center gap-1.5', className)}>
-      {rating && <StarBadge stars={rating.stars} kind={rating.kind} />}
-      <span className="truncate">{text}</span>
+      {!!stars && <StarBadge stars={stars} surface={surface} />}
+      <span className="truncate">{routeTitle(name)}</span>
     </span>
   );
 }

@@ -49,9 +49,9 @@ cloud account or subscription, and a Raspberry Pi is enough to run it.
 - Rides that share **≥ 90 % of their path** are grouped into a route automatically, in either
   direction. Each route shows how often and when you rode it, plus your speed and time per ride.
 - Rename, merge and move rides between routes. Manual changes are never overwritten.
-- **Favorites**: rate a route by starting its name with `1S`…`6S` (optionally `G` gravel or `R`
-  road, e.g. _"5SG Forest loop"_). Rated routes show a star badge and are collected, best first,
-  in the Favorites tab.
+- **Favorites**: rate a route with 1 to 6 stars and mark it as gravel or road. The Favorites filter
+  lists rated routes, best first. A prefix in ride titles or Hammerhead route names
+  (_"5SG Forest loop"_: 5 stars, gravel; `R` for road) is read as a rating.
 - Automatic names from your ride titles or from OpenStreetMap place names
   (_"Girona loop via Banyoles · 53 km"_).
 - **Planned-route suggestions**: names of your rated Hammerhead planned routes are suggested for
@@ -68,15 +68,20 @@ cloud account or subscription, and a Raspberry Pi is enough to run it.
   recorded the ride.
 - **"Who rode here?"**: click any spot to list every ride that passed it, with first and last
   date.
-- **Section ratings**: mark road or trail sections (5 levels, surface tags such as gravel, mud or
-  traffic) to plan future routes.
+- **Marked spots**: click a road and tag it (great stretch, view, water, mud, blocked, …) to
+  remember it for later rides.
+
+**On the phone**
+
+- A separate phone UI: full-screen map, a swipeable deck of your favorites and searchable lists.
+  Rate routes, mark spots and log a waxed chain on the go; everything else is done on desktop.
 
 **Bikes & chains**
 
 - **Drip-wax life and chain wear** per bike, from the km you rode since the last wax, checker
   reading or chain change. A dedicated Bikes tab and the always-visible garage strip in the sidebar
   show wax life and chain wear at a glance. One bike per ride type (road, gravel, MTB, indoor).
-  Indoor and Zwift rides from Garmin appear under Rides (without a map track) and count towards the
+  Indoor and Zwift rides from Garmin have their own list under Rides (without a map track) and count towards the
   indoor bike.
 - **Reminders** to wax at 80 % of the interval, to measure every 1000 km and to replace the chain
   at the wear limit. Intervals are set per bike.

@@ -3,13 +3,20 @@ import { Router } from 'express';
 import { z } from 'zod';
 import type { AppContext } from '../app.ts';
 import { NotFoundError } from '../errors.ts';
+import { MAX_STARS, ROUTE_SURFACES } from '../matching/rating.ts';
 import * as routeRepo from '../matching/routeRepo.ts';
 import { listRides, loadDisplayLine } from '../rides/repo.ts';
 import { bikeTypeFilter, parse } from './http.ts';
 
 const idParam = z.object({ id: z.string().min(1) });
 const listQuery = z.object({ bike_type: bikeTypeFilter });
-const renameBody = z.object({ name: z.string().trim().min(1).max(120) });
+const updateBody = z
+  .object({
+    name: z.string().trim().min(1).max(120).optional(),
+    stars: z.number().int().min(1).max(MAX_STARS).nullable().optional(),
+    surface: z.enum(ROUTE_SURFACES).nullable().optional(),
+  })
+  .refine((b) => Object.keys(b).length > 0, 'No fields to update');
 const mergeBody = z.object({ into: z.string().min(1) });
 
 export function routesRouter(ctx: AppContext): Router {
@@ -56,8 +63,11 @@ export function routesRouter(ctx: AppContext): Router {
 
   router.patch('/:id', (req, res) => {
     const { id } = parse(idParam, req.params);
-    const { name } = parse(renameBody, req.body);
-    ctx.routes.rename(id, name);
+    const { name, stars, surface } = parse(updateBody, req.body);
+    db.transaction(() => {
+      if (name !== undefined) ctx.routes.rename(id, name);
+      if (stars !== undefined || surface !== undefined) ctx.routes.rate(id, { stars, surface });
+    })();
     res.json(routeRepo.getRouteSummary(db, id));
   });
 

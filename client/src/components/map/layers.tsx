@@ -1,8 +1,8 @@
 import L from 'leaflet';
 import { useMemo, type ReactNode } from 'react';
 import { CircleMarker, Marker, Pane, Polyline } from 'react-leaflet';
-import type { Deviation, LatLngTuple, MapTrack, Section } from '../../api';
-import { bikeColor, RATING_BY_VALUE, UNASSIGNED_COLOR } from '../../domain';
+import type { Deviation, LatLngTuple, MapTrack } from '../../api';
+import { bikeColor } from '../../domain';
 import type { MapTone } from './basemaps';
 import { LINE_COLORS, POINT_COLORS, ROUTE_COLORS } from './colors';
 import { directionArrows } from './mapUtils';
@@ -197,41 +197,6 @@ export function DeviationLayer({ deviation }: { deviation: Deviation }) {
           pane={PANES.deviation.name}
           pathOptions={{ color: LINE_COLORS.detour, weight: 6, opacity: 1, lineCap: 'round' }}
           interactive={false}
-        />
-      ))}
-    </>
-  );
-}
-
-export function SectionsLayer({
-  sections,
-  selectedId,
-  onSelect,
-}: {
-  sections: Section[];
-  selectedId: string | null;
-  onSelect(section: Section): void;
-}) {
-  return (
-    <>
-      {sections.map((s) => (
-        <Polyline
-          key={s.id}
-          positions={
-            s.track_segment ?? [
-              [s.start_lat, s.start_lng],
-              [s.end_lat, s.end_lng],
-            ]
-          }
-          pane={PANES.sections.name}
-          pathOptions={{
-            color: RATING_BY_VALUE[s.rating]?.color ?? UNASSIGNED_COLOR,
-            weight: selectedId === s.id ? 8 : 6,
-            opacity: selectedId === s.id ? 1 : 0.8,
-          }}
-          // Keep the click on the section; don't also trigger the map's "rides here" popup.
-          bubblingMouseEvents={false}
-          eventHandlers={{ click: () => onSelect(s) }}
         />
       ))}
     </>

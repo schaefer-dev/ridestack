@@ -1,5 +1,5 @@
 import axios from 'axios';
-import type { BikeFilter, BikeType, Rating } from './domain';
+import type { BikeFilter, BikeType, RouteSurface } from './domain';
 
 const http = axios.create({ baseURL: '/api' });
 
@@ -27,6 +27,8 @@ export interface Ride {
   hammerhead_activity_id: string | null;
   route_id: string | null;
   route_name?: string | null;
+  route_stars?: number | null;
+  route_surface?: RouteSurface | null;
   /** Planned Hammerhead route the user accepted for this ride's route group. */
   planned_route_name?: string | null;
   route_similarity: number | null;
@@ -37,30 +39,24 @@ export interface Ride {
   created_at: string;
 }
 
-export interface Section {
-  id: string;
-  ride_id: string;
-  ride_title?: string | null;
-  ride_date?: string | null;
-  start_lat: number;
-  start_lng: number;
-  start_index: number | null;
-  end_lat: number;
-  end_lng: number;
-  end_index: number | null;
-  track_segment: LatLngTuple[] | null;
-  rating: Rating;
-  bike_type: BikeType;
-  surface_tags: string[];
-  notes: string | null;
+export interface Spot {
+  id: number;
+  lat: number;
+  lng: number;
+  tag: string;
+  note: string | null;
   created_at: string;
+}
+
+export interface RouteRating {
+  stars?: number | null;
+  surface?: RouteSurface | null;
 }
 
 export interface RideDetail extends Ride {
   track: LatLngTuple[];
   elevation: Array<number | null>;
   devices: Array<Record<string, string | number | null>>;
-  sections: Section[];
 }
 
 export interface RouteSummary {
@@ -68,6 +64,8 @@ export interface RouteSummary {
   name: string | null;
   name_source: 'title' | 'geo' | 'fallback' | 'user' | null;
   reference_ride_id: string | null;
+  stars: number | null;
+  surface: RouteSurface | null;
   ride_count: number;
   first_ridden: string | null;
   last_ridden: string | null;
@@ -109,6 +107,7 @@ export interface Bounds {
 }
 
 export interface Stats {
+  /** Outdoor rides; indoor ones are only counted in `by_type`. */
   rides: {
     total: number;
     total_distance_km: number;
@@ -116,7 +115,6 @@ export interface Stats {
     by_type: Record<BikeType | 'indoor' | 'unassigned', number>;
   };
   routes: { total: number; repeated: number };
-  sections: { total: number; by_rating: Record<Rating, number> };
 }
 
 export interface SyncRun {
@@ -289,24 +287,20 @@ export const getRouteTracks = async (id: string) =>
 export const renameRoute = async (id: string, name: string) =>
   (await http.patch<RouteSummary>(`/routes/${id}`, { name })).data;
 
+export const rateRoute = async (id: string, rating: RouteRating) =>
+  (await http.patch<RouteSummary>(`/routes/${id}`, rating)).data;
+
 export const mergeRoutes = async (sourceId: string, intoId: string) =>
   (await http.post<RouteSummary>(`/routes/${sourceId}/merge`, { into: intoId })).data;
 
-// ---- sections ---------------------------------------------------------------------------------
+// ---- spots ------------------------------------------------------------------------------------
 
-export const getSections = async (bikeFilter: BikeFilter = null) =>
-  (await http.get<Section[]>('/sections', { params: bikeParams(bikeFilter) })).data;
+export const getSpots = async () => (await http.get<Spot[]>('/spots')).data;
 
-export const createSection = async (
-  section: Omit<Section, 'id' | 'created_at' | 'ride_title' | 'ride_date'>
-) => (await http.post<Section>('/sections', section)).data;
+export const createSpot = async (spot: { lat: number; lng: number; tag: string; snap_m: number }) =>
+  (await http.post<Spot>('/spots', spot)).data;
 
-export const updateSection = async (
-  id: string,
-  updates: Partial<Pick<Section, 'rating' | 'bike_type' | 'surface_tags' | 'notes'>>
-) => (await http.put<Section>(`/sections/${id}`, updates)).data;
-
-export const deleteSection = async (id: string) => (await http.delete(`/sections/${id}`)).data;
+export const deleteSpot = async (id: number) => (await http.delete(`/spots/${id}`)).data;
 
 // ---- map data ---------------------------------------------------------------------------------
 

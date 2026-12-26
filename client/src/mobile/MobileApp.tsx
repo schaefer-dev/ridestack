@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Bike, Layers, Maximize, Route as RouteIcon, Star } from 'lucide-react';
+import { Bike, Layers, Maximize, Route as RouteIcon, Wrench } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { Selection } from '../App';
 import {
@@ -9,15 +9,20 @@ import {
   getRides,
   getRoute,
   getRoutes,
+  getStats,
   type BikeFilter,
   type LatLngTuple,
   type Ride,
 } from '../api';
 import { useToast } from '../components/Toast';
 import { pixelsToMeters, TAP_TOLERANCE_PX } from '../components/map/mapUtils';
+import { countFavorites } from '../components/sidebar/favorites';
 import { cx } from '../components/ui/cx';
+import { ridesFilter } from '../domain';
+import { formatLocation, parseLocation } from '../nav';
 import { qk } from '../queryKeys';
 import { usePersistentState } from '../usePersistentState';
+import { BikesScreen } from './BikesScreen';
 import { BottomSheet } from './BottomSheet';
 import {
   DEFAULT_FILTERS,
@@ -41,7 +46,7 @@ import './mobile.css';
 type Screen =
   | { kind: 'route'; routeId: string; backLabel: string }
   | { kind: 'ride'; rideId: string; contextRouteId: string | null; backLabel: string }
-  | { kind: 'nearby'; point: LatLngTuple; rides: Ride[] };
+  | { kind: 'nearby'; point: LatLngTuple; snapM: number; rides: Ride[] };
 
 /** `detents[i]` is the sheet height on level i (0 = the lists), so going back restores it. */
 interface Nav {
@@ -49,15 +54,15 @@ interface Nav {
   detents: Detent[];
 }
 
-const TABS: Array<{ value: MobileTab; label: string; icon: typeof Star }> = [
-  { value: 'favorites', label: 'Favorites', icon: Star },
+const TABS: Array<{ value: MobileTab; label: string; icon: typeof Bike }> = [
   { value: 'routes', label: 'Routes', icon: RouteIcon },
   { value: 'rides', label: 'Rides', icon: Bike },
+  { value: 'bikes', label: 'Bikes', icon: Wrench },
 ];
 const TAB_LABEL: Record<MobileTab, string> = {
-  favorites: 'Favorites',
   routes: 'Routes',
   rides: 'Rides',
+  bikes: 'Bikes',
 };
 
 const TAB_BAR = 56;
@@ -65,23 +70,59 @@ const DECK_PEEK = 176;
 const SCREEN_PEEK = 176;
 const BUTTON_COLUMN = 112;
 const HISTORY_KEY = 'ridestackDepth';
+/** Marks history entries of this page load; after a reload the screens before it are gone. */
+const SESSION_KEY = 'ridestackSession';
+const SESSION = Math.random();
 
 const EMPTY_FILTERS: Record<MobileTab, ListFilters> = {
-  favorites: DEFAULT_FILTERS,
   routes: DEFAULT_FILTERS,
   rides: DEFAULT_FILTERS,
+  bikes: DEFAULT_FILTERS,
 };
 
+const tabUrl = (tab: MobileTab) => formatLocation({ tab, routeId: null, rideId: null });
+
+function screenUrl(tab: MobileTab, screen: Screen): string {
+  if (screen.kind === 'nearby') return tabUrl(tab);
+  return screen.kind === 'route'
+    ? formatLocation({ tab, routeId: screen.routeId, rideId: null })
+    : formatLocation({ tab, routeId: screen.contextRouteId, rideId: screen.rideId });
+}
+
+function initialTab(): MobileTab | null {
+  const { tab } = parseLocation(window.location.hash);
+  return tab === 'suggestions' ? 'routes' : tab;
+}
+
+function initialNav(): Nav {
+  const { routeId, rideId } = parseLocation(window.location.hash);
+  const backLabel = TAB_LABEL[initialTab() ?? 'routes'];
+  const lists: Detent = initialTab() === 'bikes' ? 'half' : 'peek';
+  if (rideId)
+    return {
+      stack: [{ kind: 'ride', rideId, contextRouteId: routeId, backLabel }],
+      detents: [lists, 'half'],
+    };
+  if (routeId) return { stack: [{ kind: 'route', routeId, backLabel }], detents: [lists, 'half'] };
+  return { stack: [], detents: [lists] };
+}
+
 /**
- * The phone app: view only. A full-screen map with a bottom sheet. Collapsed, the sheet is a deck
- * of cards whose centred card is drawn on the map; expanded, it is a searchable list. Routes and
- * rides open as pages in the sheet, with the map showing them above.
+ * The phone app: for looking things up. It writes three things only (a route's rating, a marked
+ * spot, a logged bike service); everything else is done on desktop.
+ *
+ * A full-screen map with a bottom sheet. Collapsed, the sheet is a deck of cards whose centred
+ * card is drawn on the map; expanded, it is a searchable list. Routes and rides open as pages in
+ * the sheet, with the map showing them above.
  */
 export default function MobileApp() {
   const toast = useToast();
   const queryClient = useQueryClient();
   const viewport = useViewport();
-  const [tab, setTab] = usePersistentState<MobileTab>('mobile-tab', 'favorites');
+  const [savedTab, setSavedTab] = usePersistentState<MobileTab>('mobile-tab', 'routes');
+  const [tab, setTabState] = useState<MobileTab>(
+    () => initialTab() ?? (savedTab in TAB_LABEL ? savedTab : 'routes')
+  );
   const [view, setView] = usePersistentState<MobileView>(
     'mobile-view-settings',
     DEFAULT_MOBILE_VIEW
@@ -89,11 +130,11 @@ export default function MobileApp() {
   const [bikeFilter, setBikeFilter] = useState<BikeFilter>(null);
   const [filters, setFilters] = useState(EMPTY_FILTERS);
   const [activeKeys, setActiveKeys] = useState<Record<MobileTab, string | null>>({
-    favorites: null,
     routes: null,
     rides: null,
+    bikes: null,
   });
-  const [nav, setNav] = useState<Nav>({ stack: [], detents: ['peek'] });
+  const [nav, setNav] = useState<Nav>(initialNav);
   const [scrub, setScrub] = useState<{ rideId: string; index: number } | null>(null);
   const [layersOpen, setLayersOpen] = useState(false);
   const [fitNonce, setFitNonce] = useState(0);
@@ -102,18 +143,28 @@ export default function MobileApp() {
   const detent = nav.detents.at(-1) ?? 'peek';
   const atLists = top === null;
 
+  const rideFilter = ridesFilter(bikeFilter, filters.rides.indoor);
   const routesQuery = useQuery({
     queryKey: qk.routes(bikeFilter),
     queryFn: () => getRoutes(bikeFilter),
   });
   const ridesQuery = useQuery({
-    queryKey: qk.rides(bikeFilter),
-    queryFn: () => getRides(bikeFilter),
+    queryKey: qk.rides(rideFilter),
+    queryFn: () => getRides(rideFilter),
     enabled: tab === 'rides',
   });
   const routes = routesQuery.data;
   const rides = ridesQuery.data;
-  const tabFilters = filters[tab];
+  const { data: stats } = useQuery({ queryKey: qk.stats(), queryFn: getStats });
+  const favoriteCount = countFavorites(routes);
+  // Without any rated route the list shows all of them.
+  const tabFilters = useMemo(
+    () => ({
+      ...filters[tab],
+      favoritesOnly: filters[tab].favoritesOnly && favoriteCount > 0,
+    }),
+    [filters, tab, favoriteCount]
+  );
   const entries = useMemo(
     () => tabEntries(tab, routes, rides, tabFilters),
     [tab, routes, rides, tabFilters]
@@ -128,7 +179,25 @@ export default function MobileApp() {
   const push = (screen: Screen, nextDetent: Detent = 'half') => {
     setScrub(null);
     setNav((n) => ({ stack: [...n.stack, screen], detents: [...n.detents, nextDetent] }));
-    window.history.pushState({ [HISTORY_KEY]: nav.stack.length + 1 }, '');
+    window.history.pushState({ [HISTORY_KEY]: nav.stack.length + 1 }, '', screenUrl(tab, screen));
+  };
+
+  // Opened on a route or ride link: put the lists behind it, so going back has somewhere to go.
+  useEffect(() => {
+    if (nav.stack.length === 0 || window.history.state?.[SESSION_KEY] === SESSION) return;
+    const url = window.location.hash;
+    window.history.replaceState({ [HISTORY_KEY]: 0 }, '', tabUrl(tab));
+    window.history.pushState({ [HISTORY_KEY]: 1, [SESSION_KEY]: SESSION }, '', url);
+    // Only for the page the app was opened on.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const setTab = (next: MobileTab) => {
+    setSavedTab(next);
+    setTabState(next);
+    window.history.replaceState(window.history.state, '', tabUrl(next));
+    // Bikes have nothing to show on the map: open the list right away.
+    if (next === 'bikes' && detent === 'peek') setDetent('half');
   };
 
   useEffect(() => {
@@ -184,14 +253,10 @@ export default function MobileApp() {
   const onMapTap = async (point: LatLngTuple, zoom: number) => {
     if (layersOpen) return;
     try {
-      const found = await getRidesNearPoint(
-        point[0],
-        point[1],
-        pixelsToMeters(TAP_TOLERANCE_PX, point[0], zoom),
-        bikeFilter
-      );
+      const snapM = pixelsToMeters(TAP_TOLERANCE_PX, point[0], zoom);
+      const found = await getRidesNearPoint(point[0], point[1], snapM, bikeFilter);
       if (found.length === 0) toast.show('No rides pass here.', 'info');
-      else push({ kind: 'nearby', point, rides: found });
+      else push({ kind: 'nearby', point, snapM, rides: found });
     } catch (e) {
       toast.show(errorMessage(e), 'error');
     }
@@ -251,21 +316,21 @@ export default function MobileApp() {
     content = (
       <NearbyScreen
         rides={top.rides}
+        point={top.point}
+        snapM={top.snapM}
         onBack={back}
         onOpenRide={(r) =>
           push({ kind: 'ride', rideId: r.id, contextRouteId: null, backLabel: 'Rides here' })
         }
       />
     );
+  } else if (tab === 'bikes') {
+    content = <BikesScreen />;
   } else if (detent === 'peek') {
     content = listLoading ? (
       <DeckMessage>Loading…</DeckMessage>
     ) : entries.length === 0 ? (
-      <DeckMessage>
-        {tab === 'favorites' && !tabFilters.search
-          ? 'No favorites yet. Swipe up for all routes, or rate routes on desktop.'
-          : 'Nothing to show. Swipe up to change the search.'}
-      </DeckMessage>
+      <DeckMessage>Nothing to show. Swipe up to change the search.</DeckMessage>
     ) : (
       <RouteDeck
         entries={entries}
@@ -282,6 +347,9 @@ export default function MobileApp() {
           <ListHeader
             tab={tab}
             filters={tabFilters}
+            favoriteCount={favoriteCount}
+            indoorCount={stats?.rides.by_type.indoor ?? 0}
+            onNeedSpace={() => setDetent('full')}
             onChange={(patch) => setFilters((f) => ({ ...f, [tab]: { ...f[tab], ...patch } }))}
           />
         </div>

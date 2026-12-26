@@ -67,16 +67,6 @@ export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
   res.status(500).json({ error: 'Internal server error' });
 };
 
-/** Parses a JSON column without letting one corrupt row break a whole response. */
-export function safeJson<T>(value: string | null, fallback: T): T {
-  if (value === null) return fallback;
-  try {
-    return JSON.parse(value) as T;
-  } catch {
-    return fallback;
-  }
-}
-
 /**
  * `bike_type=road` or several, comma-separated (`bike_type=road,gravel,unassigned`) or repeated.
  * Absent means all bikes.

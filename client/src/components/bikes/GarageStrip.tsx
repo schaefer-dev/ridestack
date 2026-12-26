@@ -3,9 +3,8 @@ import { Bike as BikeIcon } from 'lucide-react';
 import { getBikes } from '../../api';
 import { qk } from '../../queryKeys';
 import { cx } from '../ui/cx';
-import { CategoryDot } from './BikesView';
-
-const km = (v: number | null) => (v == null ? '–' : `${Math.round(v).toLocaleString('en-GB')} km`);
+import { km, waxTone } from './bikeFormat';
+import { CategoryDot } from './BikeStatus';
 
 /** Always-visible wear summary of the active bikes; clicking opens the Bikes tab. */
 export default function GarageStrip({ onOpen }: { onOpen(): void }) {
@@ -29,7 +28,6 @@ export default function GarageStrip({ onOpen }: { onOpen(): void }) {
       {active.map((bike) => {
         const { wax, chain } = bike.status;
         const share = wax.share ?? 0;
-        const tone = share >= 1 ? 'bg-danger' : share >= 0.8 ? 'bg-warn' : 'bg-signal';
         const due = bike.open_tasks.length;
         const label =
           `${bike.name}: wax ${wax.km == null ? 'no wax logged' : `${km(wax.km)} of ${km(wax.interval_km)}`}` +
@@ -55,7 +53,7 @@ export default function GarageStrip({ onOpen }: { onOpen(): void }) {
             </span>
             <span aria-hidden className="mt-1 block h-1 overflow-hidden rounded-full bg-line">
               <span
-                className={cx('block h-full rounded-full', tone)}
+                className={cx('block h-full rounded-full', waxTone(share))}
                 style={{ width: `${Math.min(share, 1) * 100}%` }}
               />
             </span>

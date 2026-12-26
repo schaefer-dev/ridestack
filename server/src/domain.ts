@@ -7,20 +7,21 @@ export type BikeType = (typeof BIKE_TYPES)[number];
 export const PROVIDERS = ['garmin', 'hammerhead'] as const;
 export type Provider = (typeof PROVIDERS)[number];
 
-export const RATINGS = ['excellent', 'good', 'challenging', 'hard', 'unridable'] as const;
-export type Rating = (typeof RATINGS)[number];
-
-export const SURFACE_TAGS = [
+/** What a marked spot on the map can be. */
+export const SPOT_TAGS = [
+  'great',
+  'view',
+  'water',
+  'food',
   'loose_gravel',
-  'sand',
   'mud',
-  'rocks',
-  'roots',
-  'steep',
-  'technical',
-  'traffic',
   'poor_surface',
+  'technical',
+  'steep',
+  'traffic',
+  'blocked',
 ] as const;
+export type SpotTag = (typeof SPOT_TAGS)[number];
 
 /**
  * A bike type, 'indoor' for rides without GPS, or 'unassigned' for rides without one: what the
