@@ -1,4 +1,4 @@
-import { ChevronRight, Search, SlidersHorizontal, Star } from 'lucide-react';
+import { ChevronRight, Compass, Search, SlidersHorizontal, Star } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import type { Ride, RouteSummary } from '../api';
 import { BikeDots } from '../components/sidebar/RouteRow';
@@ -31,6 +31,7 @@ const KINDS: Array<{ value: FavoriteKind; label: string }> = [
 ];
 
 const PLACEHOLDER: Record<MobileTab, string> = {
+  ideas: '',
   routes: 'Search routes',
   rides: 'Search rides',
   bikes: '',
@@ -241,6 +242,13 @@ export function EntryList({
         Could not load your rides. Check that the server is running.
       </EmptyState>
     );
+  if (entries.length === 0 && tab === 'ideas')
+    return (
+      <EmptyState icon={<Compass />}>
+        None of your rated routes near home fits. Try another time or bike, or give more routes
+        stars.
+      </EmptyState>
+    );
   if (entries.length === 0)
     return (
       <EmptyList
@@ -317,7 +325,12 @@ function EntryRow({
         {entry.kind === 'ride' ? (
           <RideLine ride={entry.ride} />
         ) : (
-          <RouteLine route={entry.route} maxCount={maxCount} grouped={grouped} />
+          <RouteLine
+            route={entry.route}
+            maxCount={maxCount}
+            grouped={grouped}
+            note={entry.kind === 'route' ? entry.note : undefined}
+          />
         )}
       </span>
       <ChevronRight aria-hidden className="size-4 shrink-0 text-faint" />
@@ -329,10 +342,12 @@ function RouteLine({
   route,
   maxCount,
   grouped,
+  note,
 }: {
   route: RouteSummary;
   maxCount: number;
   grouped: boolean;
+  note?: string;
 }) {
   return (
     <>
@@ -368,6 +383,7 @@ function RouteLine({
               : `once, ${formatRelative(route.last_ridden)}`),
         ]}
       />
+      {note && <span className="mt-1 block text-sm text-signal/80">{note}</span>}
     </>
   );
 }

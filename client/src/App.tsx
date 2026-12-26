@@ -6,7 +6,7 @@ import Sidebar from './components/Sidebar';
 import { ConfirmProvider } from './components/ui/Confirm';
 import { ToastProvider } from './components/Toast';
 import MapView from './components/map/MapView';
-import { isTab, useAppLocation, type AppLocation, type AppTab } from './nav';
+import { isTab, parentTab, useAppLocation, type AppLocation, type AppTab } from './nav';
 import { PreviewProvider, usePreviewState } from './preview';
 import { useUiMode } from './uiMode';
 import { usePersistentState } from './usePersistentState';
@@ -88,7 +88,7 @@ function DesktopApp() {
     (patch: Partial<AppLocation & { tab: AppTab }>) => {
       clearPreview();
       const next = { tab, routeId, rideId, ...patch };
-      setSavedTab(next.tab === 'suggestions' ? 'routes' : next.tab);
+      setSavedTab(parentTab(next.tab));
       // Stepping through rides is one step back, not one per ride.
       const replace = !!rideId && !!next.rideId && next.routeId === routeId && next.tab === tab;
       navigate(next, { replace });

@@ -3,9 +3,10 @@ import { Router } from 'express';
 import { z } from 'zod';
 import type { AppContext } from '../app.ts';
 import { NotFoundError } from '../errors.ts';
-import { MAX_STARS, ROUTE_SURFACES } from '../matching/rating.ts';
+import { MAX_STARS, ROUTE_SURFACES, toRatedName } from '../matching/rating.ts';
 import * as routeRepo from '../matching/routeRepo.ts';
-import { listRides, loadDisplayLine } from '../rides/repo.ts';
+import { listRides, loadDisplayLine, loadTrack } from '../rides/repo.ts';
+import { buildGpx } from '../track/gpx.ts';
 import { bikeTypeFilter, parse } from './http.ts';
 
 const idParam = z.object({ id: z.string().min(1) });
@@ -59,6 +60,17 @@ export function routesRouter(ctx: AppContext): Router {
         track: loadDisplayLine(db, r.id)?.map((p) => [p.lat, p.lng]) ?? [],
       }))
     );
+  });
+
+  /** The reference ride's line for a head unit, named like there ("5SG …"). */
+  router.get('/:id/gpx', (req, res) => {
+    const { id } = parse(idParam, req.params);
+    const route = routeRepo.getRoute(db, id);
+    const track = route?.reference_ride_id ? loadTrack(db, route.reference_ride_id) : null;
+    if (!route || !track) throw new NotFoundError('Route not found');
+    const name = toRatedName(route);
+    res.attachment(`${name.replace(/[/\\:]/g, '-')}.gpx`).type('application/gpx+xml');
+    res.send(buildGpx(name, track));
   });
 
   router.patch('/:id', (req, res) => {

@@ -1,11 +1,17 @@
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
 
 export const TABS = ['routes', 'rides', 'bikes'] as const;
-/** The tabs plus the review of suggested names, which opens from the route list. */
-export type AppTab = (typeof TABS)[number] | 'suggestions';
+const EXTRA_VIEWS = ['ideas', 'suggestions'] as const;
+/** The tabs plus views opened from the route list: ride ideas and the review of names. */
+export type AppTab = (typeof TABS)[number] | (typeof EXTRA_VIEWS)[number];
+
+/** The tab a view belongs to. */
+export function parentTab(view: AppTab): (typeof TABS)[number] {
+  return TABS.find((t) => t === view) ?? 'routes';
+}
 
 export function isTab(value: string): value is AppTab {
-  return value === 'suggestions' || TABS.some((t) => t === value);
+  return [...TABS, ...EXTRA_VIEWS].some((t) => t === value);
 }
 
 /** What the URL describes; `tab` is null when the URL names none. */

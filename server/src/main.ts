@@ -1,6 +1,7 @@
 import { backgroundNamer, createApp } from './app.ts';
 import { bootstrap } from './bootstrap.ts';
 import { loadConfig } from './config.ts';
+import { createOpenMeteo, noWind } from './ideas/weather.ts';
 import { logger } from './logger.ts';
 import { startSyncScheduler } from './sync/scheduler.ts';
 
@@ -24,6 +25,7 @@ const app = createApp({
   ...services,
   schedulers,
   publicUrl: config.publicUrl,
+  wind: config.weather.enabled ? createOpenMeteo(config.weather.baseUrl) : noWind,
   timeZone: config.timeZone,
   nameRoutesInBackground: () => void nameRoutes(),
 });

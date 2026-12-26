@@ -1,6 +1,7 @@
 import { createApp, type AppContext } from '../../src/app.ts';
 import { openDatabase, type DB } from '../../src/db/connection.ts';
 import { migrate } from '../../src/db/migrate.ts';
+import { noWind } from '../../src/ideas/weather.ts';
 import type { Geocoder } from '../../src/matching/geocoder.ts';
 import { RouteService } from '../../src/matching/routeService.ts';
 import { RideImporter } from '../../src/rides/importService.ts';
@@ -28,6 +29,7 @@ export async function testContext(overrides: Partial<AppContext> = {}): Promise<
     hammerheadAuth: null,
     schedulers: { garmin: null, hammerhead: null },
     publicUrl: null,
+    wind: noWind,
     timeZone: 'Europe/Berlin',
     nameRoutesInBackground: () => void routes.nameRoutes(),
     ...overrides,

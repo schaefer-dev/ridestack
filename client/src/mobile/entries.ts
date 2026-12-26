@@ -1,4 +1,5 @@
-import type { Ride, RouteSummary } from '../api';
+import type { Idea, Ride, RouteSummary } from '../api';
+import { ideaNote } from '../components/ideas/useIdeas';
 import { favoriteGroups, type FavoriteKind } from '../components/sidebar/favorites';
 import {
   EMPTY_METRIC_FILTER,
@@ -13,11 +14,11 @@ import type { PreviewTarget } from '../preview';
  * (like on desktop); everything else opens its route or ride page.
  */
 export type Entry =
-  | { kind: 'route'; key: string; route: RouteSummary }
+  | { kind: 'route'; key: string; route: RouteSummary; note?: string }
   | { kind: 'single'; key: string; route: RouteSummary; rideId: string }
   | { kind: 'ride'; key: string; ride: Ride };
 
-export type MobileTab = 'routes' | 'rides' | 'bikes';
+export type MobileTab = 'ideas' | 'routes' | 'rides' | 'bikes';
 
 export interface ListFilters {
   search: string;
@@ -88,6 +89,15 @@ export function rideEntries(rides: readonly Ride[], filters: ListFilters): Entry
     .map((ride) => ({ kind: 'ride', key: ride.id, ride }));
 }
 
+export function ideaEntries(ideas: readonly Idea[] | undefined): Entry[] {
+  return (ideas ?? []).map((idea) => ({
+    kind: 'route',
+    key: idea.route.id,
+    route: idea.route,
+    note: ideaNote(idea),
+  }));
+}
+
 /** The entries of a tab in list order (the deck uses the same order). */
 export function tabEntries(
   tab: MobileTab,
@@ -96,7 +106,7 @@ export function tabEntries(
   filters: ListFilters
 ): Entry[] {
   if (tab === 'rides') return rideEntries(rides ?? [], filters);
-  if (tab === 'bikes') return [];
+  if (tab === 'bikes' || tab === 'ideas') return [];
   if (!filters.favoritesOnly) return routeEntries(routes ?? [], filters);
   return favoriteEntryGroups(routes ?? [], filters).flatMap((g) => g.entries);
 }

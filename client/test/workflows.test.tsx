@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ViewSettings } from '../src/App';
 import type { Bike, Ride, RouteDetail, RouteSummary, Stats, SyncStatus } from '../src/api';
 import { MapStyleControl } from '../src/components/map/MapControls';
+import IdeasTab from '../src/components/ideas/IdeasTab';
 import Sidebar from '../src/components/Sidebar';
 import RidesTab from '../src/components/sidebar/RidesTab';
 import RoutesTab from '../src/components/sidebar/RoutesTab';
@@ -27,6 +28,7 @@ vi.mock('../src/api', async (importOriginal) => ({
   getSuggestions: vi.fn(),
   getSyncStatus: vi.fn(),
   getBikes: vi.fn(),
+  getIdeas: vi.fn(),
 }));
 const api = await import('../src/api');
 
@@ -581,5 +583,24 @@ describe('Sidebar', () => {
     expect(await screen.findByRole('tab', { name: 'Bikes 1' })).toBeInTheDocument();
     await userEvent.click(await screen.findByRole('button', { name: /Gravel bike/ }));
     expect(onTabChange).toHaveBeenCalledWith('bikes');
+  });
+});
+
+describe('Ride ideas', () => {
+  it('selects an idea on the map, then opens its route', async () => {
+    localStorage.clear();
+    vi.mocked(api.getIdeas).mockResolvedValue({
+      wind: null,
+      ideas: [{ route: routes[0]!, minutes: null, reasons: ['headwind on the way home'] }],
+    });
+    const onSelectRoute = vi.fn();
+    const onShowRoute = vi.fn();
+    const props = { onBack: vi.fn(), onSelectRoute, onShowRoute };
+    const { rerender } = render(<IdeasTab selectedRouteId={null} {...props} />, { wrapper });
+    await userEvent.click(await screen.findByRole('button', { name: /Waldrunde/ }));
+    expect(onSelectRoute).toHaveBeenCalledWith('r1');
+    rerender(<IdeasTab selectedRouteId="r1" {...props} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Open route' }));
+    expect(onShowRoute).toHaveBeenCalledWith('r1');
   });
 });

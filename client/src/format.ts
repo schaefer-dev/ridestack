@@ -74,6 +74,13 @@ export function formatRelative(value: string | null | undefined, now: Date = new
   return years === 1 ? '1 year ago' : `${years} years ago`;
 }
 
+const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'] as const;
+
+/** 90 → "E". */
+export function compassPoint(deg: number): string {
+  return COMPASS[((Math.round(deg / 45) % 8) + 8) % 8]!;
+}
+
 export function formatPercent(fraction: number | null | undefined): string {
   return fraction == null ? '' : `${Math.round(fraction * 100)}%`;
 }

@@ -7,6 +7,7 @@ import { deviceNames } from '../components/map/devices';
 import { elevationProfile } from '../components/map/elevation';
 import ElevationProfile from '../components/map/ElevationProfile';
 import { BikeChip, RouteName } from '../components/ui/badges';
+import { GpxButton } from '../components/ui/GpxButton';
 import { Figure } from '../components/ui/Metrics';
 import { RatingEditor } from '../components/ui/RatingEditor';
 import { EmptyState, SkeletonRows } from '../components/ui/states';
@@ -111,7 +112,10 @@ export function RouteScreen({
         {route && (
           <>
             <h2 className="text-xl font-semibold text-fg">{routeTitle(route.name)}</h2>
-            <RatingEditor route={route} large />
+            <div className="flex flex-wrap items-center gap-3">
+              <RatingEditor route={route} large />
+              <GpxButton route={route} share />
+            </div>
             {route.planned_route_name && (
               <p className="mt-0.5 truncate text-sm text-signal/80">
                 Planned: {route.planned_route_name}

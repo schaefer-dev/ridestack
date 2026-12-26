@@ -293,6 +293,30 @@ export const rateRoute = async (id: string, rating: RouteRating) =>
 export const mergeRoutes = async (sourceId: string, intoId: string) =>
   (await http.post<RouteSummary>(`/routes/${sourceId}/merge`, { into: intoId })).data;
 
+export const routeGpxUrl = (id: string) => `/api/routes/${id}/gpx`;
+
+export const getRouteGpx = async (id: string) =>
+  (await http.get<Blob>(`/routes/${id}/gpx`, { responseType: 'blob' })).data;
+
+// ---- ride ideas -------------------------------------------------------------------------------
+
+export interface Idea {
+  route: RouteSummary;
+  /** Typical moving time; null when no ride recorded one. */
+  minutes: number | null;
+  reasons: string[];
+}
+
+export interface Ideas {
+  wind: { speed_kmh: number; from_deg: number } | null;
+  ideas: Idea[];
+}
+
+export type IdeaParams = { km?: number; minutes?: number; bike_type?: BikeType };
+
+export const getIdeas = async (params: IdeaParams) =>
+  (await http.get<Ideas>('/ideas', { params })).data;
+
 // ---- spots ------------------------------------------------------------------------------------
 
 export const getSpots = async () => (await http.get<Spot[]>('/spots')).data;

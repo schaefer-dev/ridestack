@@ -36,6 +36,12 @@ const envSchema = z.object({
     .transform((v) => v === 'true'),
   GEOCODER_URL: z.url().default('https://nominatim.openstreetmap.org'),
   GEOCODER_LANGUAGE: z.string().default('de'),
+  /** Wind for ride ideas; sends the usual start rounded to ~10 km. */
+  WEATHER_ENABLED: z
+    .enum(['true', 'false'])
+    .default('true')
+    .transform((v) => v === 'true'),
+  WEATHER_URL: z.url().default('https://api.open-meteo.com'),
   /** Where the UI is reached (e.g. http://pi.local:5173); used for links in the task feed. */
   RIDESTACK_PUBLIC_URL: z
     .url()
@@ -67,6 +73,7 @@ export interface Config {
   } | null;
   matching: { threshold: number; toleranceM: number };
   geocoder: { enabled: boolean; baseUrl: string; language: string; userAgent: string };
+  weather: { enabled: boolean; baseUrl: string };
   /** Base URL of the UI for links in the task feed; null = no links. */
   publicUrl: string | null;
 }
@@ -112,6 +119,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       language: e.GEOCODER_LANGUAGE,
       userAgent: e.GEOCODER_USER_AGENT,
     },
+    weather: { enabled: e.WEATHER_ENABLED, baseUrl: e.WEATHER_URL },
     publicUrl: e.RIDESTACK_PUBLIC_URL ?? null,
   };
 }

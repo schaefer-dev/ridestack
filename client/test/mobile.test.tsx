@@ -29,6 +29,7 @@ vi.mock('../src/api', async (importOriginal) => ({
   renameRoute: vi.fn(),
   mergeRoutes: vi.fn(),
   getStats: vi.fn(),
+  getIdeas: vi.fn(),
   getBikes: vi.fn(),
   rateRoute: vi.fn(),
   createSpot: vi.fn(),
@@ -231,7 +232,11 @@ describe('mobile lists', () => {
 describe('MobileApp', () => {
   beforeEach(() => {
     localStorage.clear();
-    window.history.replaceState(null, '', '/');
+    window.history.replaceState(null, '', '/#/routes');
+    vi.mocked(api.getIdeas).mockResolvedValue({
+      wind: { speed_kmh: 18, from_deg: 230 },
+      ideas: [{ route: routes[1]!, minutes: 130, reasons: ['headwind out, tailwind home'] }],
+    });
     vi.mocked(api.getStats).mockResolvedValue({
       rides: {
         total: 2,
@@ -368,5 +373,25 @@ describe('MobileApp', () => {
     vi.mocked(api.getBikes).mockResolvedValue([]);
     setup();
     expect(await screen.findByText(/No bikes yet/)).toBeInTheDocument();
+  });
+
+  it('starts with ideas for today, asks by time or distance, and opens one', async () => {
+    window.history.replaceState(null, '', '/');
+    const user = userEvent.setup();
+    setup();
+    expect(
+      await screen.findByText('About 2:10 h, headwind out, tailwind home')
+    ).toBeInTheDocument();
+    expect(screen.getByText('18 km/h from SW')).toBeInTheDocument();
+    expect(api.getIdeas).toHaveBeenLastCalledWith({ minutes: 120 });
+    await user.click(screen.getByRole('button', { name: 'Distance' }));
+    await user.click(screen.getByRole('button', { name: '70' }));
+    await user.click(screen.getByRole('button', { name: 'Gravel' }));
+    expect(api.getIdeas).toHaveBeenLastCalledWith({ km: 70, bike_type: 'gravel' });
+    await user.click(await screen.findByText('Waldrunde'));
+    expect(await screen.findByRole('link', { name: 'GPX' })).toHaveAttribute(
+      'href',
+      '/api/routes/r1/gpx'
+    );
   });
 });

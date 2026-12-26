@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { ChevronRight, SlidersHorizontal, Sparkles, Upload } from 'lucide-react';
+import { ChevronRight, Compass, SlidersHorizontal, Sparkles, Upload } from 'lucide-react';
 import { useState, type ChangeEvent } from 'react';
 import type { Selection } from '../App';
 import { getBikes, getStats, getSuggestions, type BikeFilter, type Stats } from '../api';
@@ -10,10 +10,11 @@ import {
   toggleBikeFilter,
   type BikeFilterValue,
 } from '../domain';
-import { TABS, type AppTab } from '../nav';
+import { parentTab, TABS, type AppTab } from '../nav';
 import { qk } from '../queryKeys';
 import BikesView from './bikes/BikesView';
 import GarageStrip from './bikes/GarageStrip';
+import IdeasTab from './ideas/IdeasTab';
 import { activeMetricCount, EMPTY_METRIC_FILTER, type MetricFilter } from './sidebar/metricFilter';
 import RidesTab from './sidebar/RidesTab';
 import RoutesTab from './sidebar/RoutesTab';
@@ -63,7 +64,7 @@ export default function Sidebar(props: Props) {
     bikes: dueReminders > 0 ? dueReminders : undefined,
   };
 
-  const tab = props.tab === 'suggestions' ? 'routes' : props.tab;
+  const tab = parentTab(props.tab);
 
   return (
     <aside className="flex h-full min-h-0 w-[380px] shrink-0 flex-col border-r border-line bg-panel max-[1100px]:w-[340px]">
@@ -149,17 +150,27 @@ export default function Sidebar(props: Props) {
             metricFilter={metricFilter}
             selection={props.selection}
             hint={
-              <SuggestionsHint
-                strong={suggestions?.counts.strong ?? 0}
-                planned={suggestions?.planned_routes.rated ?? 0}
-                onOpen={() => props.onTabChange('suggestions')}
-              />
+              <>
+                <IdeasLink onOpen={() => props.onTabChange('ideas')} />
+                <SuggestionsHint
+                  strong={suggestions?.counts.strong ?? 0}
+                  planned={suggestions?.planned_routes.rated ?? 0}
+                  onOpen={() => props.onTabChange('suggestions')}
+                />
+              </>
             }
             onSelectRoute={props.onSelectRoute}
             onSelectRide={props.onSelectRide}
           />
         ) : props.tab === 'bikes' ? (
           <BikesView />
+        ) : props.tab === 'ideas' ? (
+          <IdeasTab
+            selectedRouteId={props.selection.routeId}
+            onBack={() => props.onTabChange('routes')}
+            onSelectRoute={props.onSelectRoute}
+            onShowRoute={props.onShowRoute}
+          />
         ) : props.tab === 'suggestions' ? (
           <SuggestionsTab
             selectedRouteId={props.selection.routeId}
@@ -178,6 +189,20 @@ export default function Sidebar(props: Props) {
         )}
       </div>
     </aside>
+  );
+}
+
+function IdeasLink({ onOpen }: { onOpen(): void }) {
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className="mb-1 flex w-full items-center gap-2 rounded-md border border-line bg-raised/40 px-3 py-2 text-left text-sm font-medium text-fg transition-colors hover:bg-raised"
+    >
+      <Compass aria-hidden className="size-4 shrink-0 text-signal" />
+      <span className="flex-1">What to ride today?</span>
+      <ChevronRight aria-hidden className="size-3.5 shrink-0 text-faint" />
+    </button>
   );
 }
 

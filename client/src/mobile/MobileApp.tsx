@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Bike, Layers, Maximize, Route as RouteIcon, Wrench } from 'lucide-react';
+import { Bike, Compass, Layers, Maximize, Route as RouteIcon, Wrench } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { Selection } from '../App';
 import {
@@ -16,6 +16,7 @@ import {
 } from '../api';
 import { useToast } from '../components/Toast';
 import { pixelsToMeters, TAP_TOLERANCE_PX } from '../components/map/mapUtils';
+import { useIdeas } from '../components/ideas/useIdeas';
 import { countFavorites } from '../components/sidebar/favorites';
 import { cx } from '../components/ui/cx';
 import { ridesFilter } from '../domain';
@@ -27,11 +28,13 @@ import { BottomSheet } from './BottomSheet';
 import {
   DEFAULT_FILTERS,
   entryPreview,
+  ideaEntries,
   tabEntries,
   type Entry,
   type ListFilters,
   type MobileTab,
 } from './entries';
+import { IdeasHeader } from './IdeasHeader';
 import { LayersPanel } from './LayersPanel';
 import { EntryList, ListHeader } from './lists';
 import MobileMap from './MobileMap';
@@ -55,11 +58,13 @@ interface Nav {
 }
 
 const TABS: Array<{ value: MobileTab; label: string; icon: typeof Bike }> = [
+  { value: 'ideas', label: 'Today', icon: Compass },
   { value: 'routes', label: 'Routes', icon: RouteIcon },
   { value: 'rides', label: 'Rides', icon: Bike },
   { value: 'bikes', label: 'Bikes', icon: Wrench },
 ];
 const TAB_LABEL: Record<MobileTab, string> = {
+  ideas: 'Today',
   routes: 'Routes',
   rides: 'Rides',
   bikes: 'Bikes',
@@ -75,6 +80,7 @@ const SESSION_KEY = 'ridestackSession';
 const SESSION = Math.random();
 
 const EMPTY_FILTERS: Record<MobileTab, ListFilters> = {
+  ideas: DEFAULT_FILTERS,
   routes: DEFAULT_FILTERS,
   rides: DEFAULT_FILTERS,
   bikes: DEFAULT_FILTERS,
@@ -89,15 +95,20 @@ function screenUrl(tab: MobileTab, screen: Screen): string {
     : formatLocation({ tab, routeId: screen.contextRouteId, rideId: screen.rideId });
 }
 
-function initialTab(): MobileTab | null {
+/** Without a link the app starts on the ride ideas. */
+function initialTab(): MobileTab {
   const { tab } = parseLocation(window.location.hash);
-  return tab === 'suggestions' ? 'routes' : tab;
+  return tab === 'suggestions' ? 'routes' : (tab ?? 'ideas');
 }
+
+/** Bikes have nothing to show on the map and ideas start with a question: open those tabs. */
+const listDetent = (tab: MobileTab): Detent =>
+  tab === 'bikes' || tab === 'ideas' ? 'half' : 'peek';
 
 function initialNav(): Nav {
   const { routeId, rideId } = parseLocation(window.location.hash);
-  const backLabel = TAB_LABEL[initialTab() ?? 'routes'];
-  const lists: Detent = initialTab() === 'bikes' ? 'half' : 'peek';
+  const backLabel = TAB_LABEL[initialTab()];
+  const lists = listDetent(initialTab());
   if (rideId)
     return {
       stack: [{ kind: 'ride', rideId, contextRouteId: routeId, backLabel }],
@@ -119,10 +130,7 @@ export default function MobileApp() {
   const toast = useToast();
   const queryClient = useQueryClient();
   const viewport = useViewport();
-  const [savedTab, setSavedTab] = usePersistentState<MobileTab>('mobile-tab', 'routes');
-  const [tab, setTabState] = useState<MobileTab>(
-    () => initialTab() ?? (savedTab in TAB_LABEL ? savedTab : 'routes')
-  );
+  const [tab, setTabState] = useState<MobileTab>(initialTab);
   const [view, setView] = usePersistentState<MobileView>(
     'mobile-view-settings',
     DEFAULT_MOBILE_VIEW
@@ -130,6 +138,7 @@ export default function MobileApp() {
   const [bikeFilter, setBikeFilter] = useState<BikeFilter>(null);
   const [filters, setFilters] = useState(EMPTY_FILTERS);
   const [activeKeys, setActiveKeys] = useState<Record<MobileTab, string | null>>({
+    ideas: null,
     routes: null,
     rides: null,
     bikes: null,
@@ -153,6 +162,7 @@ export default function MobileApp() {
     queryFn: () => getRides(rideFilter),
     enabled: tab === 'rides',
   });
+  const ideas = useIdeas(tab === 'ideas');
   const routes = routesQuery.data;
   const rides = ridesQuery.data;
   const { data: stats } = useQuery({ queryKey: qk.stats(), queryFn: getStats });
@@ -166,13 +176,16 @@ export default function MobileApp() {
     [filters, tab, favoriteCount]
   );
   const entries = useMemo(
-    () => tabEntries(tab, routes, rides, tabFilters),
-    [tab, routes, rides, tabFilters]
+    () =>
+      tab === 'ideas'
+        ? ideaEntries(ideas.query.data?.ideas)
+        : tabEntries(tab, routes, rides, tabFilters),
+    [tab, routes, rides, tabFilters, ideas.query.data]
   );
   const activeEntry = entries.find((e) => e.key === activeKeys[tab]) ?? entries[0] ?? null;
   const maxCount = useMemo(() => Math.max(1, ...(routes ?? []).map((r) => r.ride_count)), [routes]);
-  const listLoading = tab === 'rides' ? ridesQuery.isLoading : routesQuery.isLoading;
-  const listError = tab === 'rides' ? ridesQuery.isError : routesQuery.isError;
+  const { isLoading: listLoading, isError: listError } =
+    tab === 'ideas' ? ideas.query : tab === 'rides' ? ridesQuery : routesQuery;
 
   // ----- navigation (mirrored in browser history so the iOS back swipe works) -----
 
@@ -193,11 +206,9 @@ export default function MobileApp() {
   }, []);
 
   const setTab = (next: MobileTab) => {
-    setSavedTab(next);
     setTabState(next);
     window.history.replaceState(window.history.state, '', tabUrl(next));
-    // Bikes have nothing to show on the map: open the list right away.
-    if (next === 'bikes' && detent === 'peek') setDetent('half');
+    if (detent === 'peek') setDetent(listDetent(next));
   };
 
   useEffect(() => {
@@ -330,7 +341,11 @@ export default function MobileApp() {
     content = listLoading ? (
       <DeckMessage>Loading…</DeckMessage>
     ) : entries.length === 0 ? (
-      <DeckMessage>Nothing to show. Swipe up to change the search.</DeckMessage>
+      <DeckMessage>
+        {tab === 'ideas'
+          ? 'No idea fits. Swipe up to change time or bike.'
+          : 'Nothing to show. Swipe up to change the search.'}
+      </DeckMessage>
     ) : (
       <RouteDeck
         entries={entries}
@@ -344,14 +359,22 @@ export default function MobileApp() {
     content = (
       <>
         <div data-sheet-drag className="sticky top-0 z-20 touch-none bg-panel">
-          <ListHeader
-            tab={tab}
-            filters={tabFilters}
-            favoriteCount={favoriteCount}
-            indoorCount={stats?.rides.by_type.indoor ?? 0}
-            onNeedSpace={() => setDetent('full')}
-            onChange={(patch) => setFilters((f) => ({ ...f, [tab]: { ...f[tab], ...patch } }))}
-          />
+          {tab === 'ideas' ? (
+            <IdeasHeader
+              settings={ideas.settings}
+              onChange={ideas.change}
+              wind={ideas.query.data?.wind}
+            />
+          ) : (
+            <ListHeader
+              tab={tab}
+              filters={tabFilters}
+              favoriteCount={favoriteCount}
+              indoorCount={stats?.rides.by_type.indoor ?? 0}
+              onNeedSpace={() => setDetent('full')}
+              onChange={(patch) => setFilters((f) => ({ ...f, [tab]: { ...f[tab], ...patch } }))}
+            />
+          )}
         </div>
         <EntryList
           tab={tab}

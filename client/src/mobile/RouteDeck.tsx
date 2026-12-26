@@ -171,11 +171,19 @@ function DeckCard({
           {route.ride_count > 1 && <RideCount count={route.ride_count} max={maxCount} />}
         </span>
       </span>
-      <span className="mt-1.5 line-clamp-2 text-lg font-semibold text-fg">
+      <span
+        className={cx(
+          'mt-1.5 text-lg font-semibold text-fg',
+          entry.kind === 'route' && entry.note ? 'line-clamp-1' : 'line-clamp-2'
+        )}
+      >
         {routeTitle(route.name)}
       </span>
+      {entry.kind === 'route' && entry.note && (
+        <span className="mt-auto truncate text-xs text-signal/80">{entry.note}</span>
+      )}
       <Metrics
-        className="mt-auto text-sm"
+        className={cx('text-sm', !(entry.kind === 'route' && entry.note) && 'mt-auto')}
         items={[
           formatKm(route.avg_distance_km, 0),
           formatElevation(route.avg_elevation_gain_m),

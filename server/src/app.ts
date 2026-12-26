@@ -2,6 +2,7 @@ import compression from 'compression';
 import express from 'express';
 import { errorHandler } from './api/http.ts';
 import { bikesRouter } from './api/bikes.ts';
+import { ideasRouter } from './api/ideas.ts';
 import { heatmapRouter } from './api/heatmap.ts';
 import { ridesRouter } from './api/rides.ts';
 import { routesRouter } from './api/routes.ts';
@@ -15,6 +16,7 @@ import type { GarminSync } from './garmin/sync.ts';
 import { OAuthStates } from './hammerhead/auth.ts';
 import type { HammerheadOAuth } from './hammerhead/client.ts';
 import type { HammerheadSync } from './hammerhead/sync.ts';
+import type { WindSource } from './ideas/weather.ts';
 import { logger } from './logger.ts';
 import type { RouteService } from './matching/routeService.ts';
 import type { RideImporter } from './rides/importService.ts';
@@ -31,6 +33,8 @@ export interface AppContext {
   schedulers: { garmin: Scheduler | null; hammerhead: Scheduler | null };
   /** Base URL of the UI, for links in the task feed (RIDESTACK_PUBLIC_URL); null = no links. */
   publicUrl: string | null;
+  /** Current wind for ride ideas. */
+  wind: WindSource;
   /** IANA zone for calendar dates (TZ_NAME), e.g. task deadlines. */
   timeZone: string;
   /** Fire-and-forget route naming (geocoding is slow and must not block requests). */
@@ -74,6 +78,7 @@ export function createApp(ctx: AppContext): express.Express {
   });
   app.use('/api/rides', ridesRouter(ctx));
   app.use('/api/routes', routesRouter(ctx));
+  app.use('/api/ideas', ideasRouter(ctx));
   app.use('/api/spots', spotsRouter(ctx));
   app.use('/api/heatmap', heatmapRouter(ctx));
   app.use('/api/sync', syncRouter(ctx));

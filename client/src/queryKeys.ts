@@ -1,5 +1,5 @@
 import type { QueryClient } from '@tanstack/react-query';
-import type { BikeFilter } from './api';
+import type { BikeFilter, IdeaParams } from './api';
 
 /** All React Query keys in one place, so invalidation can't miss one. */
 export const qk = {
@@ -18,6 +18,7 @@ export const qk = {
   syncStatus: () => ['syncStatus'] as const,
   suggestions: (includeWeak: boolean) => ['suggestions', includeWeak] as const,
   bikes: () => ['bikes'] as const,
+  ideas: (params: IdeaParams) => ['ideas', params] as const,
 };
 
 /** After rides were added, changed or removed: everything derived from rides is stale. */
@@ -35,6 +36,7 @@ export function invalidateRideData(queryClient: QueryClient): Promise<void> {
     'allTracks',
     'stats',
     'suggestions',
+    'ideas',
     'bikes',
   ];
   return Promise.all(prefixes.map((p) => queryClient.invalidateQueries({ queryKey: [p] }))).then(
@@ -54,6 +56,7 @@ export function invalidateRouteData(queryClient: QueryClient): Promise<void> {
     'allTracks',
     'stats',
     'suggestions',
+    'ideas',
   ];
   return Promise.all(prefixes.map((p) => queryClient.invalidateQueries({ queryKey: [p] }))).then(
     () => undefined

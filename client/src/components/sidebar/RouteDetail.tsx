@@ -35,6 +35,7 @@ import { useToast } from '../Toast';
 import { Button } from '../ui/Button';
 import { cx } from '../ui/cx';
 import { inputClass } from '../ui/fields';
+import { GpxButton } from '../ui/GpxButton';
 import { Menu } from '../ui/Menu';
 import { RatingEditor } from '../ui/RatingEditor';
 import RoutePicker from '../ui/RoutePicker';
@@ -221,6 +222,7 @@ export default function RouteDetail({
             >
               Merge into…
             </Button>
+            <GpxButton route={route} />
           </div>
         )}
       </div>

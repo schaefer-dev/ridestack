@@ -68,6 +68,9 @@ cloud account or subscription, and a Raspberry Pi is enough to run it.
   recorded the ride.
 - **"Who rode here?"**: click any spot to list every ride that passed it, with first and last
   date.
+- **What to ride today?**: pick a time or distance and a bike and get three of your rated routes near
+  home, weighted by stars, how long ago you rode them and the current wind (from Open-Meteo).
+- **GPX export**: download or share a route for your head unit, without timestamps.
 - **Marked spots**: click a road and tag it (great stretch, view, water, mud, blocked, …) to
   remember it for later rides.
 
