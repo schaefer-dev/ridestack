@@ -202,6 +202,10 @@ journalctl -u ridestack -f           # logs; after a git pull: sudo systemctl re
 > your home network or behind a VPN/reverse proxy with authentication, and don't expose it
 > directly to the internet.
 
+To allow access only through a reverse proxy on the same machine, such as `tailscale serve`, set
+`RIDESTACK_HOST=127.0.0.1` in the service: `sudo systemctl edit ridestack`, then
+`[Service]` and `Environment=RIDESTACK_HOST=127.0.0.1`.
+
 **Moving data between machines.** `npm run pi:pull` copies the Pi's database, `bike-sensors.json`
 and raw FIT files to this machine; `npm run pi:push` goes the other way. Set `PI_HOST`
 (`user@host`) and optionally `PI_REPO` (default `~/dev/ridestack`) in the environment or `.env`.

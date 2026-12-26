@@ -30,9 +30,10 @@ const app = createApp({
   nameRoutesInBackground: () => void nameRoutes(),
 });
 
-const server = app.listen(config.port, () => {
-  logger.info(`API listening on http://localhost:${config.port}`);
-});
+const onListen = () => logger.info(`API listening on http://localhost:${config.port}`);
+const server = config.host
+  ? app.listen(config.port, config.host, onListen)
+  : app.listen(config.port, onListen);
 
 // Name any routes left unnamed (first start, or geocoder was unreachable last time).
 void nameRoutes();

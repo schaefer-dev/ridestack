@@ -12,6 +12,8 @@ const optionalString = z
 
 const envSchema = z.object({
   PORT: z.coerce.number().int().positive().default(3001),
+  /** Address the API and `npm run serve` listen on; 127.0.0.1 leaves access to a reverse proxy. */
+  RIDESTACK_HOST: optionalString,
   DATA_DIR: z.string().default(path.join(REPO_ROOT, 'data')),
   DB_PATH: optionalString,
   TZ_NAME: optionalString,
@@ -54,6 +56,7 @@ const envSchema = z.object({
 
 export interface Config {
   port: number;
+  host: string | undefined;
   dataDir: string;
   dbPath: string;
   backupDir: string;
@@ -88,6 +91,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const dataDir = path.resolve(REPO_ROOT, e.DATA_DIR);
   return {
     port: e.PORT,
+    host: e.RIDESTACK_HOST,
     dataDir,
     dbPath: e.DB_PATH
       ? path.resolve(REPO_ROOT, e.DB_PATH)
