@@ -18,6 +18,7 @@ export const qk = {
   syncStatus: () => ['syncStatus'] as const,
   suggestions: (includeWeak: boolean) => ['suggestions', includeWeak] as const,
   bikes: () => ['bikes'] as const,
+  years: (bike: BikeFilter) => ['years', bike] as const,
   climbs: (bike: BikeFilter) => ['climbs', bike] as const,
   climb: (id: number | null) => ['climb', id] as const,
   ideas: (params: IdeaParams) => ['ideas', params] as const,
@@ -41,6 +42,7 @@ export function invalidateRideData(queryClient: QueryClient): Promise<void> {
     'ideas',
     'bikes',
     'climbs',
+    'years',
     'climb',
   ];
   return Promise.all(prefixes.map((p) => queryClient.invalidateQueries({ queryKey: [p] }))).then(

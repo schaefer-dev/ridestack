@@ -72,6 +72,8 @@ cloud account or subscription, and a Raspberry Pi is enough to run it.
   home, weighted by stars, how long ago you rode them and the current wind (from Open-Meteo).
 - **Climbs**: found automatically from the elevation of your rides. Every ride up counts, whatever
   route it was on, so you can compare your times.
+- **Year by year**: kilometres per month, how many were on new roads, and a slider that replays on
+  the map how your network of roads grew.
 - **GPX export**: download or share a route for your head unit, without timestamps.
 - **Marked spots**: click a road and tag it (great stretch, view, water, mud, blocked, …) to
   remember it for later rides.
@@ -179,9 +181,8 @@ and which would be imported.
 
 ### Running at home (e.g. on a Raspberry Pi)
 
-Ridestack runs in development mode (`./start.sh` or `npm run dev`) and is light enough for a
-Raspberry Pi. The web UI listens on `localhost` by default. To open it from other devices on your
-network, run the variant that exposes the UI:
+Ridestack is light enough for a Raspberry Pi. `npm run dev` is meant for development and listens on
+`localhost` only. To open it from other devices on your network, build the UI and serve it:
 
 ```bash
 npm run serve                        # API on :3001 + UI on http://<your-pi>:5173

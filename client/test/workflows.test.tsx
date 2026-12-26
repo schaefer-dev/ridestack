@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -19,6 +19,7 @@ import IdeasTab from '../src/components/ideas/IdeasTab';
 import Sidebar from '../src/components/Sidebar';
 import RidesTab from '../src/components/sidebar/RidesTab';
 import RoutesTab from '../src/components/sidebar/RoutesTab';
+import YearsTab from '../src/components/years/YearsTab';
 import { ToastProvider } from '../src/components/Toast';
 import { ConfirmProvider } from '../src/components/ui/Confirm';
 
@@ -39,6 +40,7 @@ vi.mock('../src/api', async (importOriginal) => ({
   getBikes: vi.fn(),
   getIdeas: vi.fn(),
   getClimbs: vi.fn(),
+  getYears: vi.fn(),
   getClimb: vi.fn(),
   renameClimb: vi.fn(),
 }));
@@ -455,6 +457,8 @@ describe('Sidebar', () => {
         onShowRoute={vi.fn()}
         climbId={null}
         onSelectClimb={vi.fn()}
+        discoveryUntil={null}
+        onDiscoveryChange={vi.fn()}
         bikeFilter={null}
         onBikeFilterChange={onBikeFilterChange}
         onImportClick={vi.fn()}
@@ -590,6 +594,8 @@ describe('Sidebar', () => {
         onShowRoute={vi.fn()}
         climbId={null}
         onSelectClimb={vi.fn()}
+        discoveryUntil={null}
+        onDiscoveryChange={vi.fn()}
         bikeFilter={null}
         onBikeFilterChange={vi.fn()}
         onImportClick={vi.fn()}
@@ -687,5 +693,43 @@ describe('Climbs', () => {
     await userEvent.type(screen.getByLabelText('Climb name'), 'Wand{Enter}');
     expect(api.renameClimb).toHaveBeenCalledWith(7, 'Wand');
     expect(await screen.findByRole('heading', { name: 'Wand' })).toBeInTheDocument();
+  });
+});
+
+describe('Years', () => {
+  it('shows the year of the month on the map and lets both be changed', async () => {
+    const year = (y: number, km: number) => ({
+      year: y,
+      rides: 3,
+      km,
+      climbed_m: 1500,
+      new_km: 40,
+      months: Array.from({ length: 12 }, (_, i) => ({ km: i === 5 ? km : 0, new_km: 40 })),
+      longest: { id: `long-${y}`, title: `Tour ${y}`, date: `${y}-06-01`, km: 120 },
+    });
+    vi.mocked(api.getYears).mockResolvedValue({
+      years: [year(2025, 3210), year(2024, 2100)],
+      discovery: [
+        [47, 9, 2024 * 12 + 5],
+        [47, 9.1, 2025 * 12 + 5],
+      ],
+    });
+    const onUntilChange = vi.fn();
+    const onSelectRide = vi.fn();
+    const props = { bikeFilter: null, onUntilChange, onBack: vi.fn(), onSelectRide };
+    const { rerender } = render(<YearsTab until={null} {...props} />, { wrapper });
+    const review = await screen.findByRole('region', { name: 'Year 2025' });
+    expect(review).toHaveTextContent('3,210');
+    expect(screen.getByText('Jun 2025: 3,210 km, 40 km on new roads')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /Longest ride/ }));
+    expect(onSelectRide).toHaveBeenCalledWith('long-2025');
+    await userEvent.click(screen.getByRole('button', { name: '2024' }));
+    expect(onUntilChange).toHaveBeenLastCalledWith(2024 * 12 + 11);
+    fireEvent.change(screen.getByLabelText('Month on the map'), {
+      target: { value: String(2024 * 12 + 8) },
+    });
+    expect(onUntilChange).toHaveBeenLastCalledWith(2024 * 12 + 8);
+    rerender(<YearsTab until={2024 * 12 + 11} {...props} />);
+    expect(await screen.findByRole('region', { name: 'Year 2024' })).toBeInTheDocument();
   });
 });

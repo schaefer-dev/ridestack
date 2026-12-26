@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { BASE_MAPS, sampleTileUrl } from '../src/components/map/basemaps';
 import { downsample, elevationProfile, pointAtDistance } from '../src/components/map/elevation';
 import { fillGaps, heatOptions, heatRamp } from '../src/components/map/heat';
-import { decodeHeat, type HeatPoint } from '../src/api';
+import { discoveredUntil, monthLabel, monthRange } from '../src/components/years/discovery';
+import { decodeHeat, type DiscoveryPoint, type HeatPoint } from '../src/api';
 import { directionArrows, pixelsToMeters } from '../src/components/map/mapUtils';
 import { rideTitle, routeTitle } from '../src/domain';
 
@@ -141,5 +142,29 @@ describe('fillGaps', () => {
     expect(filled[2]![2]).toBe(2);
     expect(filled[2]![1]).toBeCloseTo(9.50036, 4);
     expect(fillGaps([near[0]!, [47.50001, 9.503, 2]])).toHaveLength(2);
+  });
+});
+
+describe('discoveredUntil', () => {
+  it('covers all months with rides, leaves out later roads and lets those new that year stand out', () => {
+    const jan = 2025 * 12;
+    const points: DiscoveryPoint[] = [
+      [1, 1, jan - 3],
+      [2, 2, jan + 1],
+      [3, 3, jan + 6],
+    ];
+    const shown = discoveredUntil(points, jan + 4);
+    expect(shown.map((p) => p[0])).toEqual([1, 2]);
+    expect(shown[1]![2]).toBeGreaterThan(shown[0]![2]);
+    const months = Array.from({ length: 12 }, (_, i) => ({ km: i === 4 ? 10 : 0, new_km: 0 }));
+    const year = { rides: 1, km: 10, climbed_m: 0, new_km: 0, months };
+    const longest = { id: 'a', title: null, date: '2025-05-01', km: 10 };
+    expect(
+      monthRange([
+        { ...year, year: 2025, longest },
+        { ...year, year: 2023, longest },
+      ])
+    ).toEqual([2023 * 12 + 4, jan + 4]);
+    expect(monthLabel(jan + 6)).toBe('Jul 2025');
   });
 });

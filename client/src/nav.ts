@@ -1,8 +1,8 @@
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
 
 export const TABS = ['routes', 'rides', 'bikes'] as const;
-const EXTRA_VIEWS = ['ideas', 'climbs', 'suggestions'] as const;
-/** The tabs plus views opened from the route list: ride ideas, climbs and the review of names. */
+const EXTRA_VIEWS = ['ideas', 'climbs', 'years', 'suggestions'] as const;
+/** The tabs plus views opened from the route list: ride ideas, climbs, years and the review of names. */
 export type AppTab = (typeof TABS)[number] | (typeof EXTRA_VIEWS)[number];
 
 /** The tab a view belongs to. */

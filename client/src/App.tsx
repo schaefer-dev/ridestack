@@ -75,6 +75,8 @@ function DesktopApp() {
   const tab = location.tab ?? (isTab(savedTab) ? savedTab : 'routes');
   const { routeId, rideId, climbId } = location;
   const selection = useMemo<Selection>(() => ({ routeId, rideId }), [routeId, rideId]);
+  /** Month shown on the map while the years are open; null = the latest. */
+  const [discoveryUntil, setDiscoveryUntil] = useState<number | null>(null);
   const [showImport, setShowImport] = useState(false);
   // Selecting or switching tabs hides the hovered row without a mouseleave, so clear explicitly.
   const { preview, controls: previewControls, clear: clearPreview } = usePreviewState();
@@ -132,6 +134,8 @@ function DesktopApp() {
           onShowRoute={showRoute}
           climbId={climbId ?? null}
           onSelectClimb={showClimb}
+          discoveryUntil={discoveryUntil}
+          onDiscoveryChange={setDiscoveryUntil}
           bikeFilter={bikeFilter}
           onBikeFilterChange={setBikeFilter}
           onImportClick={() => setShowImport(true)}
@@ -148,6 +152,8 @@ function DesktopApp() {
           onShowRoute={showRoute}
           climbId={climbId ?? null}
           onShowClimb={showClimb}
+          showDiscovery={tab === 'years'}
+          discoveryUntil={discoveryUntil}
           onClearSelection={() => selectRoute(null)}
         />
       </main>

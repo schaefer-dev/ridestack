@@ -15,10 +15,13 @@ const card = 'rounded-lg border border-line bg-panel/95 px-3 py-2.5 shadow-float
 export function Legends({
   tone,
   showHeat,
+  discoveryYear = null,
   route,
 }: {
   tone: MapTone;
   showHeat: boolean;
+  /** The heat shows when roads were new instead of how often they were ridden. */
+  discoveryYear?: number | null;
   route?: {
     name: string | null;
     stars: number | null;
@@ -31,12 +34,21 @@ export function Legends({
   return (
     <div className="pointer-events-none absolute bottom-6 left-3 z-[1000] flex max-w-xs flex-col gap-2">
       {route && <RouteLegend tone={tone} {...route} />}
-      {showHeat && <HeatLegend tone={tone} />}
+      {showHeat && (
+        <HeatLegend
+          tone={tone}
+          labels={
+            discoveryYear === null
+              ? ['Rarely ridden', 'Often ridden']
+              : ['Known before', `New in ${discoveryYear}`]
+          }
+        />
+      )}
     </div>
   );
 }
 
-function HeatLegend({ tone }: { tone: MapTone }) {
+function HeatLegend({ tone, labels }: { tone: MapTone; labels: [string, string] }) {
   const ramp = heatRamp(tone);
   return (
     <div className={`${card} w-52`}>
@@ -46,8 +58,8 @@ function HeatLegend({ tone }: { tone: MapTone }) {
         style={{ background: `linear-gradient(90deg, ${ramp.join(', ')})` }}
       />
       <div className="mt-1.5 flex justify-between text-2xs text-muted">
-        <span>Rarely ridden</span>
-        <span>Often ridden</span>
+        <span>{labels[0]}</span>
+        <span>{labels[1]}</span>
       </div>
     </div>
   );

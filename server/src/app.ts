@@ -11,6 +11,7 @@ import { spotsRouter } from './api/spots.ts';
 import { suggestionsRouter } from './api/suggestions.ts';
 import { syncRouter } from './api/sync.ts';
 import { tasksRouter } from './api/tasks.ts';
+import { yearsRouter } from './api/years.ts';
 import type { DB } from './db/connection.ts';
 import { hammerheadRouter } from './api/hammerhead.ts';
 import type { GarminSync } from './garmin/sync.ts';
@@ -88,6 +89,7 @@ export function createApp(ctx: AppContext): express.Express {
   app.use('/api/suggestions', suggestionsRouter(ctx));
   app.use('/api/bikes', bikesRouter(ctx));
   app.use('/api/tasks', tasksRouter(ctx));
+  app.use('/api/years', yearsRouter(ctx));
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: 'Unknown API endpoint' });
   });

@@ -18,6 +18,7 @@ import {
   getRoute,
   getRouteTracks,
   getSpots,
+  getYears,
   type BikeFilter,
   type LatLngTuple,
   type Ride,
@@ -25,6 +26,7 @@ import {
 import type { PreviewTarget } from '../../preview';
 import { qk } from '../../queryKeys';
 import { useToast } from '../Toast';
+import { discoveredUntil, monthRange } from '../years/discovery';
 import { AutoFit } from './AutoFit';
 import { BASE_MAPS } from './basemaps';
 import { POINT_COLORS } from './colors';
@@ -57,6 +59,9 @@ interface Props {
   /** Drawn and kept in view, also while one of its rides is selected. */
   climbId: number | null;
   onShowClimb(climbId: number): void;
+  /** Show the roads known by a month (null = the latest) instead of the heatmap. */
+  showDiscovery: boolean;
+  discoveryUntil: number | null;
   onClearSelection(): void;
 }
 
@@ -83,6 +88,8 @@ export default function MapView({
   onShowRoute,
   climbId,
   onShowClimb,
+  showDiscovery,
+  discoveryUntil,
   onClearSelection,
 }: Props) {
   const toast = useToast();
@@ -103,8 +110,21 @@ export default function MapView({
   const { data: heat } = useQuery({
     queryKey: qk.heatmap(bikeFilter),
     queryFn: () => getHeatmapData(bikeFilter),
-    enabled: view.showHeatmap,
+    enabled: view.showHeatmap && !showDiscovery,
   });
+  const { data: years } = useQuery({
+    queryKey: qk.years(bikeFilter),
+    queryFn: () => getYears(bikeFilter),
+    enabled: showDiscovery,
+  });
+  const discovery = years?.discovery;
+  const discoveryMonth = discoveryUntil ?? (years && monthRange(years.years)?.[1]) ?? null;
+  const discovered = useMemo(
+    () =>
+      discovery && discoveryMonth !== null ? discoveredUntil(discovery, discoveryMonth) : null,
+    [discovery, discoveryMonth]
+  );
+  const heatPoints = showDiscovery ? discovered : view.showHeatmap ? heat : null;
   const { data: allTracks } = useQuery({
     queryKey: qk.allTracks(bikeFilter),
     queryFn: () => getAllTracks(bikeFilter),
@@ -278,9 +298,9 @@ export default function MapView({
         />
         <ClickHandler onClick={onMapClick} />
         <MapPanes>
-          {view.showHeatmap && heat && (
+          {heatPoints && (
             <HeatmapLayer
-              points={heat}
+              points={heatPoints}
               intensity={view.heatmapIntensity}
               opacity={view.heatmapOpacity}
               tone={tone}
@@ -342,7 +362,10 @@ export default function MapView({
 
       <Legends
         tone={tone}
-        showHeat={view.showHeatmap}
+        showHeat={view.showHeatmap || showDiscovery}
+        discoveryYear={
+          showDiscovery && discoveryMonth !== null ? Math.floor(discoveryMonth / 12) : null
+        }
         route={
           selection.routeId && route
             ? {

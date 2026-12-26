@@ -380,7 +380,10 @@ export const deleteSpot = async (id: number) => (await http.delete(`/spots/${id}
 /** [lat, lng, times ridden] per grid cell. */
 export type HeatPoint = [number, number, number];
 
-/** Undoes the delta encoding of server/src/track/heat.ts. */
+/** [lat, lng, month first ridden (year · 12 + month)] of a point on a then new road. */
+export type DiscoveryPoint = HeatPoint;
+
+/** Undoes the delta encoding of server/src/track/heat.ts and discovery.ts. */
 export function decodeHeat(flat: readonly number[]): HeatPoint[] {
   const out: HeatPoint[] = [];
   let lat = 0;
@@ -403,6 +406,34 @@ export const getAllTracks = async (bikeType: BikeFilter) =>
   (await http.get<MapTrack[]>('/heatmap/tracks', { params: bikeParams(bikeType) })).data;
 
 export const getStats = async () => (await http.get<Stats>('/heatmap/stats')).data;
+
+// ---- years ------------------------------------------------------------------------------------
+
+export interface YearSummary {
+  year: number;
+  rides: number;
+  km: number;
+  climbed_m: number;
+  /** Kilometres on roads not ridden before. */
+  new_km: number;
+  /** January to December. */
+  months: Array<{ km: number; new_km: number }>;
+  longest: { id: string; title: string | null; date: string; km: number };
+}
+
+export interface Years {
+  /** Newest first. */
+  years: YearSummary[];
+  /** In riding order. */
+  discovery: DiscoveryPoint[];
+}
+
+export const getYears = async (bikeType: BikeFilter): Promise<Years> => {
+  const { data } = await http.get<{ years: YearSummary[]; discovery: number[] }>('/years', {
+    params: bikeParams(bikeType),
+  });
+  return { years: data.years, discovery: decodeHeat(data.discovery) };
+};
 
 // ---- sync -------------------------------------------------------------------------------------
 

@@ -22,6 +22,7 @@ import RoutesTab from './sidebar/RoutesTab';
 import SuggestionsTab from './sidebar/SuggestionsTab';
 import SyncStatusPanel, { useSyncWatcher } from './sidebar/SyncStatusPanel';
 import { overallSyncState, STATE_DOT } from './sidebar/syncState';
+import YearsTab from './years/YearsTab';
 import { BikeDot } from './ui/badges';
 import { Button } from './ui/Button';
 import { cx } from './ui/cx';
@@ -37,6 +38,8 @@ interface Props {
   onShowRoute(routeId: string): void;
   climbId: number | null;
   onSelectClimb(climbId: number | null): void;
+  discoveryUntil: number | null;
+  onDiscoveryChange(month: number): void;
   bikeFilter: BikeFilter;
   onBikeFilterChange(filter: BikeFilter): void;
   onImportClick(): void;
@@ -86,7 +89,7 @@ export default function Sidebar(props: Props) {
             Import
           </Button>
         </div>
-        {stats && <Totals stats={stats} />}
+        {stats && <Totals stats={stats} onOpen={() => props.onTabChange('years')} />}
         <GarageStrip onOpen={() => props.onTabChange('bikes')} />
         <SyncStatusPanel only="problems" />
         <div className="flex items-start gap-1">
@@ -190,6 +193,14 @@ export default function Sidebar(props: Props) {
             onSelectClimb={props.onSelectClimb}
             onSelectRide={props.onSelectRide}
           />
+        ) : props.tab === 'years' ? (
+          <YearsTab
+            bikeFilter={props.bikeFilter}
+            until={props.discoveryUntil}
+            onUntilChange={props.onDiscoveryChange}
+            onBack={() => props.onTabChange('routes')}
+            onSelectRide={props.onSelectRide}
+          />
         ) : props.tab === 'suggestions' ? (
           <SuggestionsTab
             selectedRouteId={props.selection.routeId}
@@ -265,21 +276,28 @@ function SuggestionsHint({
   );
 }
 
-function Totals({ stats }: { stats: Stats }) {
+/** Overall figures; they open the year by year review. */
+function Totals({ stats, onOpen }: { stats: Stats; onOpen(): void }) {
   const figures: Array<[string, string]> = [
     [stats.rides.total.toLocaleString('en-GB'), 'rides'],
     [Math.round(stats.rides.total_distance_km).toLocaleString('en-GB'), 'km'],
     [Math.round(stats.rides.total_elevation_m).toLocaleString('en-GB'), 'm climbed'],
   ];
   return (
-    <div className="flex items-baseline gap-4">
+    <button
+      type="button"
+      onClick={onOpen}
+      title="Year by year"
+      className="-mx-1.5 flex w-[calc(100%+0.75rem)] items-center gap-4 rounded-sm px-1.5 py-0.5 text-left transition-colors hover:bg-raised"
+    >
       {figures.map(([value, unit]) => (
         <span key={unit} className="text-sm">
           <span className="tnum font-semibold text-fg">{value}</span>{' '}
           <span className="text-muted">{unit}</span>
         </span>
       ))}
-    </div>
+      <ChevronRight aria-hidden className="ml-auto size-3.5 shrink-0 text-faint" />
+    </button>
   );
 }
 
