@@ -193,9 +193,18 @@ export const updateRide = async (
 
 export const deleteRide = async (id: string) => (await http.delete(`/rides/${id}`)).data;
 
-export const getRidesNearPoint = async (lat: number, lng: number, bikeType: BikeFilter) =>
-  (await http.get<Ride[]>('/rides/near-point', { params: { lat, lng, ...bikeParams(bikeType) } }))
-    .data;
+/** Rides through the ridden road closest to a tap, looking at most `snapM` metres away. */
+export const getRidesNearPoint = async (
+  lat: number,
+  lng: number,
+  snapM: number,
+  bikeType: BikeFilter
+) =>
+  (
+    await http.get<Ride[]>('/rides/near-point', {
+      params: { lat, lng, snap_m: Math.round(snapM), ...bikeParams(bikeType) },
+    })
+  ).data;
 
 /** The ride's simplified display line (light; for hover previews). */
 export const getRideLine = async (id: string) =>
@@ -301,8 +310,24 @@ export const deleteSection = async (id: string) => (await http.delete(`/sections
 
 // ---- map data ---------------------------------------------------------------------------------
 
+/** [lat, lng, times ridden] per grid cell. */
+export type HeatPoint = [number, number, number];
+
+/** Undoes the delta encoding of server/src/track/heat.ts. */
+export function decodeHeat(flat: readonly number[]): HeatPoint[] {
+  const out: HeatPoint[] = [];
+  let lat = 0;
+  let lng = 0;
+  for (let i = 0; i + 2 < flat.length; i += 3) {
+    lat += flat[i]!;
+    lng += flat[i + 1]!;
+    out.push([lat / 1e5, lng / 1e5, flat[i + 2]!]);
+  }
+  return out;
+}
+
 export const getHeatmapData = async (bikeType: BikeFilter) =>
-  (await http.get<LatLngTuple[]>('/heatmap', { params: bikeParams(bikeType) })).data;
+  decodeHeat((await http.get<number[]>('/heatmap', { params: bikeParams(bikeType) })).data);
 
 export const getMapBounds = async (bikeType: BikeFilter) =>
   (await http.get<Bounds | null>('/heatmap/bounds', { params: bikeParams(bikeType) })).data;

@@ -14,6 +14,7 @@ import {
   type Ride,
 } from '../api';
 import { useToast } from '../components/Toast';
+import { pixelsToMeters, TAP_TOLERANCE_PX } from '../components/map/mapUtils';
 import { cx } from '../components/ui/cx';
 import { qk } from '../queryKeys';
 import { usePersistentState } from '../usePersistentState';
@@ -180,10 +181,15 @@ export default function MobileApp() {
     }
   };
 
-  const onMapTap = async (point: LatLngTuple) => {
+  const onMapTap = async (point: LatLngTuple, zoom: number) => {
     if (layersOpen) return;
     try {
-      const found = await getRidesNearPoint(point[0], point[1], bikeFilter);
+      const found = await getRidesNearPoint(
+        point[0],
+        point[1],
+        pixelsToMeters(TAP_TOLERANCE_PX, point[0], zoom),
+        bikeFilter
+      );
       if (found.length === 0) toast.show('No rides pass here.', 'info');
       else push({ kind: 'nearby', point, rides: found });
     } catch (e) {

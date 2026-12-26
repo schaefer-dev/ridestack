@@ -252,6 +252,12 @@ describe('rides API', () => {
     expect(await near(onBoth)).toBe(2);
     expect(await near(onlyPartial)).toBe(1);
     expect(await near(nowhere)).toBe(0);
+    // An imprecise tap snaps to the closest ridden road, and only counts rides on that road.
+    const beside = toLatLng([-1900, 3000]);
+    const snapped = (snap_m: number) =>
+      request(app).get('/api/rides/near-point').query({ lat: beside.lat, lng: beside.lng, snap_m });
+    expect((await snapped(200)).body).toHaveLength(0);
+    expect((await snapped(600)).body).toHaveLength(1);
     expect(
       (await request(app).get('/api/rides/near-point').query({ lat: 'x', lng: 1 })).status
     ).toBe(400);
@@ -376,8 +382,12 @@ describe('sections, heatmap and stats API', () => {
     );
     const heat = (await request(app).get('/api/heatmap')).body;
     // 2 rides × ~20 km at ~50 m spacing
-    expect(heat.length).toBeGreaterThan(700);
-    expect(heat.length).toBeLessThan(900);
+    const visits = heat.filter((_: number, i: number) => i % 3 === 2);
+    const points = visits.reduce((a: number, b: number) => a + b, 0);
+    expect(points).toBeGreaterThan(700);
+    expect(points).toBeLessThan(900);
+    // The second ride adds weight, not cells (GPS noise spreads into a few neighbours).
+    expect(visits.length).toBeLessThan(points * 0.9);
     expect((await request(app).get('/api/heatmap?bike_type=gravel')).body).toHaveLength(0);
     expect((await request(app).get('/api/heatmap?bike_type=gravel,road')).body).toEqual(heat);
     expect((await request(app).get('/api/routes?bike_type=gravel,mtb')).body).toHaveLength(0);

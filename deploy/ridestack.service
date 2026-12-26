@@ -11,7 +11,7 @@
 # proxies /api to the server. Ridestack has NO login: keep it on your home network or VPN.
 #
 # Runs `npm run serve`: the API without --watch (a crash ends the unit and systemd restarts it)
-# and the Vite dev server with --host. After `git pull` or `npm ci` on the Pi:
+# and the built web UI with --host (built on every start). After `git pull` or `npm ci` on the Pi:
 #   sudo systemctl restart ridestack
 # Pending database migrations run on startup (with a backup in data/backups/).
 #

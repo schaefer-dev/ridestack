@@ -1,11 +1,12 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useMemo, useState } from 'react';
 import type { BikeFilter } from './api';
 import ImportModal from './components/ImportModal';
 import Sidebar from './components/Sidebar';
 import { ConfirmProvider } from './components/ui/Confirm';
 import { ToastProvider } from './components/Toast';
 import MapView from './components/map/MapView';
+import { useAppLocation, type AppLocation, type AppTab } from './nav';
 import { PreviewProvider, usePreviewState } from './preview';
 import { useUiMode } from './uiMode';
 import { usePersistentState } from './usePersistentState';
@@ -47,8 +48,6 @@ export interface Selection {
   rideId: string | null;
 }
 
-export type SidebarTab = 'routes' | 'favorites' | 'rides' | 'bikes' | 'suggestions';
-
 export default function App() {
   const mode = useUiMode();
   return (
@@ -71,16 +70,12 @@ export default function App() {
 function DesktopApp() {
   const [view, setView] = usePersistentState<ViewSettings>('view-settings', DEFAULT_VIEW);
   const [bikeFilter, setBikeFilter] = useState<BikeFilter>(null);
-  const [selection, setSelection] = useState<Selection>({ routeId: null, rideId: null });
-  const [tab, setTab] = usePersistentState<SidebarTab>('sidebar-tab', 'routes');
+  const [savedTab, setSavedTab] = usePersistentState<AppTab>('sidebar-tab', 'routes');
+  const [location, navigate] = useAppLocation();
+  const tab = location.tab ?? savedTab;
+  const { routeId, rideId } = location;
+  const selection = useMemo<Selection>(() => ({ routeId, rideId }), [routeId, rideId]);
   const [showImport, setShowImport] = useState(false);
-  // Links from todos (task feed) open the Bikes tab via #bikes.
-  const [hashBikes, setHashBikes] = useState(() => window.location.hash === '#bikes');
-  useEffect(() => {
-    if (window.location.hash === '#bikes') {
-      history.replaceState(null, '', window.location.pathname + window.location.search);
-    }
-  }, []);
   // Selecting or switching tabs hides the hovered row without a mouseleave, so clear explicitly.
   const { preview, controls: previewControls, clear: clearPreview } = usePreviewState();
 
@@ -89,47 +84,41 @@ function DesktopApp() {
     [setView]
   );
 
+  const go = useCallback(
+    (patch: Partial<AppLocation & { tab: AppTab }>) => {
+      clearPreview();
+      const next = { tab, routeId, rideId, ...patch };
+      setSavedTab(next.tab);
+      // Stepping through rides is one step back, not one per ride.
+      const replace = !!rideId && !!next.rideId && next.routeId === routeId && next.tab === tab;
+      navigate(next, { replace });
+    },
+    [clearPreview, navigate, setSavedTab, tab, routeId, rideId]
+  );
+
   /** Selecting a ride from the map or the ride list also shows its route context. */
   const selectRide = useCallback(
-    (rideId: string | null, routeId: string | null = null) => {
-      clearPreview();
-      setSelection((s) => ({ rideId, routeId: rideId === null ? s.routeId : routeId }));
-    },
-    [clearPreview]
+    (ride: string | null, route: string | null = null) =>
+      go(ride === null ? { rideId: null } : { rideId: ride, routeId: route }),
+    [go]
   );
-
   const selectRoute = useCallback(
-    (routeId: string | null) => {
-      clearPreview();
-      setSelection({ routeId, rideId: null });
-    },
-    [clearPreview]
+    (route: string | null) => go({ routeId: route, rideId: null }),
+    [go]
   );
-
-  const changeTab = useCallback(
-    (t: SidebarTab) => {
-      clearPreview();
-      setHashBikes(false);
-      setTab(t);
-    },
-    [clearPreview, setTab]
-  );
-
+  const changeTab = useCallback((t: AppTab) => go({ tab: t }), [go]);
   /** Opens a route in the Routes tab, optionally keeping one of its rides selected. */
   const showRoute = useCallback(
-    (routeId: string, rideId: string | null = null) => {
-      clearPreview();
-      setTab('routes');
-      setSelection({ routeId, rideId });
-    },
-    [clearPreview, setTab]
+    (route: string, ride: string | null = null) =>
+      go({ tab: 'routes', routeId: route, rideId: ride }),
+    [go]
   );
 
   return (
     <div className="flex h-screen min-w-[900px] bg-canvas">
       <PreviewProvider value={previewControls}>
         <Sidebar
-          tab={hashBikes ? 'bikes' : tab}
+          tab={tab}
           onTabChange={changeTab}
           selection={selection}
           onSelectRide={selectRide}
@@ -149,7 +138,7 @@ function DesktopApp() {
           onViewChange={updateView}
           onSelectRide={selectRide}
           onShowRoute={showRoute}
-          onClearSelection={() => setSelection({ routeId: null, rideId: null })}
+          onClearSelection={() => selectRoute(null)}
         />
       </main>
       {showImport && <ImportModal onClose={() => setShowImport(false)} />}

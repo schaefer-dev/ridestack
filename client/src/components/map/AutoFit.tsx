@@ -24,7 +24,10 @@ export function AutoFit({
       if (lastOverviewKey.current === fitKey) return;
       lastOverviewKey.current = fitKey;
     }
-    map.fitBounds(bounds, options ?? { padding: [40, 40] });
+    const fit = () => map.fitBounds(bounds, options ?? { padding: [40, 40] });
+    // Leaflet silently drops a zoom requested while another one is animating.
+    if ((map as L.Map & { _animatingZoom?: boolean })._animatingZoom) map.once('zoomend', fit);
+    else fit();
     // Options only apply to the next fit; changing them alone must not refit.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [map, fitKey, bounds]);

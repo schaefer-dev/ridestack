@@ -69,7 +69,7 @@ export default function MobileMap({
   tapPoint: LatLngTuple | null;
   /** Track point under the finger in the elevation profile of the selected ride. */
   scrubIndex: number | null;
-  onTap(point: LatLngTuple): void;
+  onTap(point: LatLngTuple, zoom: number): void;
 }) {
   const baseMap = BASE_MAPS[view.baseMap] ?? BASE_MAPS.dark;
   const tone = baseMap.tone;
@@ -242,7 +242,7 @@ export default function MobileMap({
   );
 }
 
-function TapHandler({ onTap }: { onTap(point: LatLngTuple): void }) {
-  useMapEvents({ click: (e) => onTap([e.latlng.lat, e.latlng.lng]) });
+function TapHandler({ onTap }: { onTap(point: LatLngTuple, zoom: number): void }) {
+  const map = useMapEvents({ click: (e) => onTap([e.latlng.lat, e.latlng.lng], map.getZoom()) });
   return null;
 }

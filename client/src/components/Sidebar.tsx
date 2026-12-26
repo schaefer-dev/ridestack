@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { SlidersHorizontal, Upload } from 'lucide-react';
 import { useMemo, useState, type ChangeEvent } from 'react';
-import type { Selection, SidebarTab } from '../App';
+import type { Selection } from '../App';
 import { getBikes, getRoutes, getStats, getSuggestions, type BikeFilter, type Stats } from '../api';
 import {
   BIKE,
@@ -10,6 +10,7 @@ import {
   toggleBikeFilter,
   type BikeFilterValue,
 } from '../domain';
+import { TABS, type AppTab } from '../nav';
 import { qk } from '../queryKeys';
 import BikesView from './bikes/BikesView';
 import GarageStrip from './bikes/GarageStrip';
@@ -33,8 +34,8 @@ import { inputClass, ToggleChip } from './ui/fields';
 import { Popover } from './ui/Popover';
 
 interface Props {
-  tab: SidebarTab;
-  onTabChange(tab: SidebarTab): void;
+  tab: AppTab;
+  onTabChange(tab: AppTab): void;
   selection: Selection;
   onSelectRide(rideId: string | null, routeId?: string | null): void;
   onSelectRoute(routeId: string | null): void;
@@ -44,7 +45,7 @@ interface Props {
   onImportClick(): void;
 }
 
-const TAB_LABEL: Record<SidebarTab, string> = {
+const TAB_LABEL: Record<AppTab, string> = {
   routes: 'Routes',
   favorites: 'Favorites',
   rides: 'Rides',
@@ -80,7 +81,7 @@ export default function Sidebar(props: Props) {
       ),
     [routes, metricFilter]
   );
-  const badge: Record<SidebarTab, number | undefined> = {
+  const badge: Record<AppTab, number | undefined> = {
     routes: stats?.routes.total,
     favorites: favoriteCount,
     rides: stats?.rides.total,
@@ -127,7 +128,7 @@ export default function Sidebar(props: Props) {
         className="flex overflow-x-auto border-b border-line px-1.5 [scrollbar-width:none]"
         role="tablist"
       >
-        {(['routes', 'favorites', 'rides', 'bikes', 'suggestions'] as const).map((t) => {
+        {TABS.map((t) => {
           const selected = props.tab === t;
           const highlight = (t === 'bikes' || t === 'suggestions') && (badge[t] ?? 0) > 0;
           return (

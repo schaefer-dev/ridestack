@@ -1,5 +1,10 @@
 import type { Ride, RouteSummary } from '../api';
 import { favoriteGroups, type FavoriteKind } from '../components/sidebar/favorites';
+import {
+  EMPTY_METRIC_FILTER,
+  matchesMetrics,
+  type MetricFilter,
+} from '../components/sidebar/metricFilter';
 import { sortRoutes, type SortKey } from '../components/sidebar/routeSort';
 import type { PreviewTarget } from '../preview';
 
@@ -18,9 +23,19 @@ export interface ListFilters {
   search: string;
   favoriteKind: FavoriteKind;
   routeSort: SortKey;
+  /** Distance / elevation bounds (routes: averages). */
+  metrics: MetricFilter;
 }
 
-export const DEFAULT_FILTERS: ListFilters = { search: '', favoriteKind: 'all', routeSort: 'last' };
+export const DEFAULT_FILTERS: ListFilters = {
+  search: '',
+  favoriteKind: 'all',
+  routeSort: 'last',
+  metrics: EMPTY_METRIC_FILTER,
+};
+
+const withinMetrics = (routes: readonly RouteSummary[], f: ListFilters) =>
+  routes.filter((r) => matchesMetrics(r.avg_distance_km, r.avg_elevation_gain_m, f.metrics));
 
 function routeEntry(route: RouteSummary): Entry {
   return route.ride_count <= 1 && route.reference_ride_id
@@ -33,19 +48,19 @@ export function favoriteEntryGroups(
   routes: readonly RouteSummary[],
   filters: ListFilters
 ): Array<{ stars: number; entries: Entry[] }> {
-  return favoriteGroups(routes, filters.favoriteKind, filters.search).map((g) => ({
-    stars: g.stars,
-    entries: g.favorites.map((f) => routeEntry(f.route)),
-  }));
+  return favoriteGroups(withinMetrics(routes, filters), filters.favoriteKind, filters.search).map(
+    (g) => ({
+      stars: g.stars,
+      entries: g.favorites.map((f) => routeEntry(f.route)),
+    })
+  );
 }
 
 export function routeEntries(routes: readonly RouteSummary[], filters: ListFilters): Entry[] {
   const q = filters.search.trim().toLowerCase();
-  const matching = q
-    ? routes.filter((r) =>
-        [r.name, r.planned_route_name].some((s) => (s ?? '').toLowerCase().includes(q))
-      )
-    : [...routes];
+  const matching = withinMetrics(routes, filters).filter(
+    (r) => !q || [r.name, r.planned_route_name].some((s) => (s ?? '').toLowerCase().includes(q))
+  );
   return sortRoutes(matching, filters.routeSort).map((route) => ({
     kind: 'route',
     key: route.id,
@@ -58,7 +73,11 @@ export function rideEntries(rides: readonly Ride[], filters: ListFilters): Entry
   const q = filters.search.trim().toLowerCase();
   const when = (r: Ride) => r.start_time ?? r.date ?? '';
   return rides
-    .filter((r) => !q || [r.title, r.route_name].some((s) => (s ?? '').toLowerCase().includes(q)))
+    .filter(
+      (r) =>
+        (!q || [r.title, r.route_name].some((s) => (s ?? '').toLowerCase().includes(q))) &&
+        matchesMetrics(r.distance_km, r.elevation_gain_m, filters.metrics)
+    )
     .sort((a, b) => when(b).localeCompare(when(a)))
     .map((ride) => ({ kind: 'ride', key: ride.id, ride }));
 }

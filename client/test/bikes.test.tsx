@@ -99,8 +99,6 @@ describe('BikesView', () => {
     const row = await screen.findByRole('button', { name: /Gravel bike/ });
     expect(row).toHaveAccessibleName(/170 km of 200 km/);
     expect(row).toHaveAccessibleName(/1,500 km/);
-    expect(row).toHaveTextContent('170/200');
-    expect(row).toHaveTextContent('chain 1500 km');
     await user.click(row);
     expect(onOpen).toHaveBeenCalledTimes(1);
   });

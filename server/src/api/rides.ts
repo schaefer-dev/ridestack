@@ -20,6 +20,8 @@ const nearQuery = z.object({
   lat: z.coerce.number().min(-90).max(90),
   lng: z.coerce.number().min(-180).max(180),
   radius_m: z.coerce.number().positive().max(500).default(30),
+  /** Look this far for the closest ridden road first (map taps are imprecise). */
+  snap_m: z.coerce.number().min(0).max(2500).default(0),
   bike_type: bikeTypeFilter,
 });
 
@@ -72,9 +74,10 @@ export function ridesRouter(ctx: AppContext): Router {
 
   router.get('/near-point', (req, res) => {
     const q = parse(nearQuery, req.query);
-    res.json(
-      withRouteNames(rides.ridesNear(db, q.lat, q.lng, q.radius_m, { bikeTypes: q.bike_type }))
-    );
+    const filter = { bikeTypes: q.bike_type };
+    const at =
+      (q.snap_m > q.radius_m && rides.snapToRidden(db, q.lat, q.lng, q.snap_m, filter)) || q;
+    res.json(withRouteNames(rides.ridesNear(db, at.lat, at.lng, q.radius_m, filter)));
   });
 
   router.post('/preview', upload.array('files'), (req, res) => {

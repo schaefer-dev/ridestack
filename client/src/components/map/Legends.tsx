@@ -5,6 +5,9 @@ import type { MapTone } from './basemaps';
 import { LINE_COLORS, ROUTE_COLORS } from './colors';
 import { heatRamp } from './heat';
 
+/** Shorter deviations are GPS noise. */
+const MIN_DEVIATION_M = 50;
+
 const card = 'rounded-lg border border-line bg-panel/95 px-3 py-2.5 shadow-float';
 
 /** Bottom-left stack: route legend (while a route is selected) above the heat ramp. */
@@ -69,15 +72,19 @@ function RouteLegend({
       {deviation && (
         <>
           <LegendLine color={LINE_COLORS.ride} casing label="Selected ride" />
-          <LegendLine
-            color={LINE_COLORS.detour}
-            label={`Detour, ${formatKm(deviation.detourLengthM / 1000)}`}
-          />
-          <LegendLine
-            color={LINE_COLORS.skipped}
-            dashed
-            label={`Skipped, ${formatKm(deviation.skippedLengthM / 1000)}`}
-          />
+          {deviation.detourLengthM >= MIN_DEVIATION_M && (
+            <LegendLine
+              color={LINE_COLORS.detour}
+              label={`Detour, ${formatKm(deviation.detourLengthM / 1000)}`}
+            />
+          )}
+          {deviation.skippedLengthM >= MIN_DEVIATION_M && (
+            <LegendLine
+              color={LINE_COLORS.skipped}
+              dashed
+              label={`Skipped, ${formatKm(deviation.skippedLengthM / 1000)}`}
+            />
+          )}
         </>
       )}
     </div>

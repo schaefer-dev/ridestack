@@ -52,7 +52,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     <ToastContext.Provider value={api}>
       {children}
       <div
-        className="fixed right-4 bottom-8 z-[2000] flex max-w-sm flex-col gap-2"
+        className="toast-region fixed right-4 bottom-8 z-[2000] flex max-w-sm flex-col gap-2"
         role="status"
         aria-live="polite"
       >

@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { AppContext } from '../app.ts';
 import { bikeTypeClause, type BikeFilterValue } from '../domain.ts';
 import { decodePolyline } from '../track/codec.ts';
+import { aggregateHeat } from '../track/heat.ts';
 import { bikeTypeFilter, parse } from './http.ts';
 
 const filterQuery = z.object({ bike_type: bikeTypeFilter });
@@ -19,8 +20,8 @@ export function heatmapRouter(ctx: AppContext): Router {
   const router = Router();
 
   /**
-   * Heatmap points: each ride's uniformly resampled line, thinned to ~50 m spacing. Uniform spacing
-   * means every metre ridden weighs the same, regardless of the recorder's sampling rate.
+   * Heatmap cells (see track/heat.ts) from each ride's uniformly resampled line, thinned to ~50 m.
+   * Uniform spacing means every metre ridden weighs the same, whatever the recorder's sampling rate.
    */
   router.get('/', (req, res) => {
     const { bike_type } = parse(filterQuery, req.query);
@@ -30,13 +31,9 @@ export function heatmapRouter(ctx: AppContext): Router {
         `SELECT g.resampled FROM ride_geometry g JOIN rides r ON r.id = g.ride_id ${where.sql}`
       )
       .all(...where.params) as Array<{ resampled: Buffer }>;
-    const points: Array<[number, number]> = [];
-    for (const row of rows) {
-      const line = decodePolyline(row.resampled);
-      for (let i = 0; i < line.length; i += 2)
-        points.push([round5(line[i]!.lat), round5(line[i]!.lng)]);
-    }
-    res.json(points);
+    res.json(
+      aggregateHeat(rows.map((r) => decodePolyline(r.resampled).filter((_, i) => i % 2 === 0)))
+    );
   });
 
   router.get('/bounds', (req, res) => {

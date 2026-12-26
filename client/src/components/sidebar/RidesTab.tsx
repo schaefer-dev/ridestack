@@ -19,6 +19,7 @@ import {
   formatSpeed,
   formatTime,
 } from '../../format';
+import { rideTitle } from '../../domain';
 import { usePreviewHandlers } from '../../preview';
 import { invalidateRideData, qk } from '../../queryKeys';
 import { useToast } from '../Toast';
@@ -218,7 +219,7 @@ function RideCard({
               aria-pressed={selected}
               className="block w-full truncate text-left text-sm font-medium text-fg"
             >
-              {ride.title ?? 'Untitled ride'}
+              {rideTitle(ride)}
             </button>
           )}
           <div className="tnum text-xs text-faint">

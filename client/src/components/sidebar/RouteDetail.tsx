@@ -18,7 +18,7 @@ import {
   type Ride,
   type RouteSummary,
 } from '../../api';
-import { BIKE } from '../../domain';
+import { BIKE, rideTitle } from '../../domain';
 import {
   formatDate,
   formatDuration,
@@ -335,9 +335,7 @@ function RouteRideRow({
           )}
         </span>
         <span className="mt-0.5 flex items-baseline gap-3 text-xs text-faint">
-          <span className="min-w-0 flex-1 truncate text-muted">
-            {ride.title ?? 'Untitled ride'}
-          </span>
+          <span className="min-w-0 flex-1 truncate text-muted">{rideTitle(ride)}</span>
           <span className="shrink-0">
             {ride.bike_type ? BIKE[ride.bike_type].label : 'Bike unassigned'}
           </span>

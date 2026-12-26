@@ -1,6 +1,6 @@
 import { Star } from 'lucide-react';
 import { useLayoutEffect, useRef } from 'react';
-import { parseRouteRating } from '../domain';
+import { parseRouteRating, rideTitle, withoutDistance } from '../domain';
 import { formatDate, formatDuration, formatElevation, formatKm, formatRelative } from '../format';
 import { BikeDot, RideCount } from '../components/ui/badges';
 import { BikeDots } from '../components/sidebar/RoutesTab';
@@ -138,9 +138,7 @@ function DeckCard({
           {formatDate(r.date ?? r.start_time, { weekday: true })}
           {r.indoor === 1 && ' · Indoor'}
         </span>
-        <span className="mt-1.5 line-clamp-2 text-lg font-semibold text-fg">
-          {r.title ?? 'Untitled ride'}
-        </span>
+        <span className="mt-1.5 line-clamp-2 text-lg font-semibold text-fg">{rideTitle(r)}</span>
         <Metrics
           className="mt-auto text-sm"
           items={
@@ -158,7 +156,7 @@ function DeckCard({
   }
   const route = entry.route;
   const rating = parseRouteRating(route.name);
-  const name = (rating ? rating.rest : route.name) || 'Unnamed route';
+  const name = withoutDistance((rating ? rating.rest : route.name) ?? '') || 'Unnamed route';
   return (
     <>
       <span className="flex h-4 items-center gap-2">

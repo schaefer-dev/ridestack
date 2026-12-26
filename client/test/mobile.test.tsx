@@ -170,6 +170,20 @@ describe('mobile lists', () => {
     ]);
   });
 
+  it('filters by distance and elevation', () => {
+    const filters = {
+      ...DEFAULT_FILTERS,
+      metrics: { ...DEFAULT_FILTERS.metrics, maxKm: '70' },
+    };
+    const far = summary({ id: 'far', name: '4S Weit', avg_distance_km: 120 });
+    expect(tabEntries('favorites', [...routes, far], [], filters).map((e) => e.key)).toEqual([
+      'r4',
+      'r1',
+      'r3',
+    ]);
+    expect(rideEntries([ride({}), ride({ id: 'x', distance_km: 90 })], filters)).toHaveLength(1);
+  });
+
   it('lists indoor rides but does not preview them on the map', () => {
     const indoor = ride({ id: 'indoor-1', indoor: 1, bike_type: null, route_id: null });
     expect(rideEntries([indoor], DEFAULT_FILTERS).map((e) => e.key)).toEqual(['indoor-1']);

@@ -27,6 +27,16 @@ export function closestPointIndex(
   return best;
 }
 
+/** How far (in screen pixels) a click or a fingertip may miss a line. */
+export const CLICK_TOLERANCE_PX = 12;
+export const TAP_TOLERANCE_PX = 24;
+const MAX_SNAP_M = 2500;
+
+/** Metres covered by `px` screen pixels at a latitude and zoom (Web Mercator). */
+export function pixelsToMeters(px: number, lat: number, zoom: number): number {
+  return Math.min(MAX_SNAP_M, (px * 156_543.03 * Math.cos((lat * Math.PI) / 180)) / 2 ** zoom);
+}
+
 export interface DirectionArrow {
   position: LatLngTuple;
   /** Compass bearing of travel in degrees (0 = north, 90 = east). */

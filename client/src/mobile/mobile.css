@@ -40,3 +40,11 @@
 .mobile-shell select {
   font-size: 16px;
 }
+
+/* Toasts drop from the top: at the bottom they would cover the tab bar. */
+:root:has(.mobile-shell) .toast-region {
+  top: calc(env(safe-area-inset-top) + 12px);
+  right: 12px;
+  bottom: auto;
+  left: 68px;
+}

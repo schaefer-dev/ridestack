@@ -107,6 +107,19 @@ export function parseRouteRating(name: string | null | undefined): RouteRating |
   };
 }
 
+/**
+ * Automatic route names end in their distance ("… · 59 km") to tell similar routes apart. Lists
+ * show the distance anyway, so it is left out there.
+ */
+export function withoutDistance(name: string): string {
+  return name.replace(/ · \d+ km(?=$| \(\d+\)$)/, '');
+}
+
+/** A ride's title without the rating prefix it may have been given on the head unit. */
+export function rideTitle(ride: { title: string | null }): string {
+  return parseRouteRating(ride.title)?.rest || ride.title || 'Untitled ride';
+}
+
 /** What the bike filter toggles: each bike type, indoor rides, plus rides without one. */
 export type BikeFilterValue = BikeType | 'indoor' | 'unassigned';
 export const BIKE_FILTER_VALUES: readonly BikeFilterValue[] = [
@@ -124,7 +137,7 @@ export function bikeFilterIncludes(filter: BikeFilter, value: BikeFilterValue): 
 
 /**
  * Turns one bike type on or off. Turning off the last one still on among `visible` (the chips
- * on screen) is ignored, so the lists never go empty by accident. All on again = `null`.
+ * on screen) is ignored, so the lists never go empty by accident. All visible ones on again = `null`.
  */
 export function toggleBikeFilter(
   filter: BikeFilter,
@@ -136,5 +149,5 @@ export function toggleBikeFilter(
   else on.add(value);
   if (!visible.some((v) => on.has(v))) return filter;
   const next = BIKE_FILTER_VALUES.filter((v) => on.has(v));
-  return next.length === BIKE_FILTER_VALUES.length ? null : next;
+  return visible.every((v) => on.has(v)) ? null : next;
 }

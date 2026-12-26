@@ -2,12 +2,12 @@ import L from 'leaflet';
 import 'leaflet.heat';
 import { useEffect, useRef } from 'react';
 import { useMap } from 'react-leaflet';
-import type { LatLngTuple } from '../../api';
+import type { HeatPoint } from '../../api';
 import type { MapTone } from './basemaps';
 import { heatOptions, heatRadius } from './heat';
 
 interface Props {
-  points: LatLngTuple[];
+  points: HeatPoint[];
   /** 10..100: higher makes rarely ridden roads more visible. */
   intensity: number;
   opacity: number;
@@ -40,7 +40,7 @@ export default function HeatmapLayer({ points, intensity, opacity, tone }: Props
   }, [map]);
 
   useEffect(() => {
-    layerRef.current?.setLatLngs(points.map(([lat, lng]) => [lat, lng, pointIntensity]));
+    layerRef.current?.setLatLngs(points.map(([lat, lng, n]) => [lat, lng, n * pointIntensity]));
   }, [points, pointIntensity]);
 
   // The gradient object is rebuilt every render; its inputs are what matter.

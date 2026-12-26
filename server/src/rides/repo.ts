@@ -1,7 +1,7 @@
 import type { DB } from '../db/connection.ts';
 import { stmt } from '../db/stmt.ts';
 import { bikeTypeClause, type BikeFilterValue, type BikeType, type RideDevice } from '../domain.ts';
-import { cellNeighbourhood } from '../geo/cells.ts';
+import { cellsWithin } from '../geo/cells.ts';
 import { haversineM, type LatLng } from '../geo/geo.ts';
 import type { RideShape } from '../matching/clustering.ts';
 import {
@@ -237,7 +237,7 @@ export function loadDisplayLine(db: DB, rideId: string): LatLng[] | null {
 
 /** Rides passing within `radiusM` of a point (cell lookup, then exact check on the geometry). */
 export function ridesNear(db: DB, lat: number, lng: number, radiusM: number, f: RideFilter = {}) {
-  const cells = cellNeighbourhood(lat, lng);
+  const cells = JSON.stringify(cellsWithin(lat, lng, radiusM));
   const { where, params } = filterSql(f, 'r');
   const rows = db
     .prepare(
@@ -246,15 +246,45 @@ export function ridesNear(db: DB, lat: number, lng: number, radiusM: number, f: 
         .join(', ')}, g.resampled
        FROM rides r JOIN ride_geometry g ON g.ride_id = r.id
        ${where ? `${where} AND` : 'WHERE'}
-       r.id IN (SELECT DISTINCT ride_id FROM ride_cells WHERE cell IN (${cells.map(() => '?').join(',')}))
+       r.id IN (SELECT DISTINCT ride_id FROM ride_cells WHERE cell IN (SELECT value FROM json_each(?)))
        ORDER BY COALESCE(r.start_time, r.date) DESC`
     )
-    .all(...params, ...cells) as Array<RideRow & { resampled: Buffer }>;
+    .all(...params, cells) as Array<RideRow & { resampled: Buffer }>;
   return rows
     .filter((r) =>
       decodePolyline(r.resampled).some((p) => haversineM(lat, lng, p.lat, p.lng) <= radiusM)
     )
     .map(({ resampled: _resampled, ...ride }) => ride as RideRow);
+}
+
+/** The point of the ridden roads closest to a tap, at most `maxM` away. */
+export function snapToRidden(
+  db: DB,
+  lat: number,
+  lng: number,
+  maxM: number,
+  f: RideFilter = {}
+): LatLng | null {
+  const { where, params } = filterSql(f, 'r');
+  const lines = db
+    .prepare(
+      `SELECT g.resampled FROM rides r JOIN ride_geometry g ON g.ride_id = r.id
+       ${where ? `${where} AND` : 'WHERE'}
+       r.id IN (SELECT DISTINCT ride_id FROM ride_cells WHERE cell IN (SELECT value FROM json_each(?)))`
+    )
+    .all(...params, JSON.stringify(cellsWithin(lat, lng, maxM))) as Array<{ resampled: Buffer }>;
+  let best: LatLng | null = null;
+  let bestD = maxM;
+  for (const { resampled } of lines) {
+    for (const p of decodePolyline(resampled)) {
+      const d = haversineM(lat, lng, p.lat, p.lng);
+      if (d <= bestD) {
+        bestD = d;
+        best = p;
+      }
+    }
+  }
+  return best;
 }
 
 // ---- duplicates -----------------------------------------------------------------------------

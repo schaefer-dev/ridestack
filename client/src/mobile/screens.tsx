@@ -8,12 +8,13 @@ import ElevationProfile from '../components/map/ElevationProfile';
 import { BikeChip, RouteName } from '../components/ui/badges';
 import { Figure } from '../components/ui/Metrics';
 import { EmptyState, SkeletonRows } from '../components/ui/states';
-import { parseRouteRating } from '../domain';
+import { parseRouteRating, rideTitle, withoutDistance } from '../domain';
 import {
   formatDate,
   formatDuration,
   formatElevation,
   formatKm,
+  formatPower,
   formatRelative,
   formatSpeed,
   formatTime,
@@ -105,7 +106,7 @@ export function RouteScreen({
     queryFn: () => getRoute(routeId),
   });
   const rating = parseRouteRating(route?.name);
-  const name = (rating ? rating.rest : route?.name) || 'Unnamed route';
+  const name = withoutDistance((rating ? rating.rest : route?.name) ?? '') || 'Unnamed route';
   const rides = useMemo(
     () =>
       [...(route?.rides ?? [])].sort((a, b) =>
@@ -189,9 +190,7 @@ export function RideScreen({
       <ScreenHeader backLabel={backLabel} onBack={onBack}>
         {ride && (
           <>
-            <h2 className="line-clamp-2 text-xl font-semibold text-fg">
-              {ride.title ?? 'Untitled ride'}
-            </h2>
+            <h2 className="line-clamp-2 text-xl font-semibold text-fg">{rideTitle(ride)}</h2>
             <p className="tnum mt-1 flex items-center gap-2 text-sm text-muted">
               {formatDate(ride.date ?? ride.start_time, { weekday: true })}{' '}
               {formatTime(ride.start_time)}
@@ -204,6 +203,12 @@ export function RideScreen({
                 <Figure label="Climb" value={formatElevation(ride.elevation_gain_m)} />
               )}
               <Figure label="Speed" value={formatSpeed(ride.distance_km, seconds) || '–'} />
+              {ride.avg_power_w != null && (
+                <Figure label="Avg power" value={formatPower(ride.avg_power_w)} />
+              )}
+              {ride.normalized_power_w != null && (
+                <Figure label="NP" value={formatPower(ride.normalized_power_w)} />
+              )}
             </dl>
           </>
         )}

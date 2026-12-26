@@ -1,7 +1,12 @@
-import { ChevronRight, Search, Star } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { ChevronRight, Search, SlidersHorizontal, Star } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
 import type { Ride, RouteSummary } from '../api';
 import { SORT_LABELS, type SortKey } from '../components/sidebar/routeSort';
+import {
+  activeMetricCount,
+  EMPTY_METRIC_FILTER,
+  type MetricFilter,
+} from '../components/sidebar/metricFilter';
 import type { FavoriteKind } from '../components/sidebar/favorites';
 import { BikeDot, RideCount, RouteName } from '../components/ui/badges';
 import { BikeDots } from '../components/sidebar/RoutesTab';
@@ -16,7 +21,7 @@ import {
   formatRelative,
   formatTime,
 } from '../format';
-import { parseRouteRating } from '../domain';
+import { parseRouteRating, rideTitle } from '../domain';
 import { favoriteEntryGroups, type Entry, type ListFilters, type MobileTab } from './entries';
 
 const KINDS: Array<{ value: FavoriteKind; label: string }> = [
@@ -41,23 +46,43 @@ export function ListHeader({
   filters: ListFilters;
   onChange(patch: Partial<ListFilters>): void;
 }) {
+  const [open, setOpen] = useState(false);
+  const active = activeMetricCount(filters.metrics);
   return (
     <div className="space-y-2 border-b border-line px-4 pt-1 pb-3">
-      <label className="relative flex">
-        <Search
-          aria-hidden
-          className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-faint"
-        />
-        <input
-          type="search"
-          enterKeyHint="search"
-          value={filters.search}
-          onChange={(e) => onChange({ search: e.target.value })}
-          placeholder={PLACEHOLDER[tab]}
-          aria-label={PLACEHOLDER[tab]}
-          className="h-11 w-full rounded-md border border-line bg-raised pr-3 pl-9 text-fg outline-none placeholder:text-faint focus:border-signal"
-        />
-      </label>
+      <div className="flex gap-2">
+        <label className="relative flex min-w-0 flex-1">
+          <Search
+            aria-hidden
+            className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-faint"
+          />
+          <input
+            type="search"
+            enterKeyHint="search"
+            value={filters.search}
+            onChange={(e) => onChange({ search: e.target.value })}
+            placeholder={PLACEHOLDER[tab]}
+            aria-label={PLACEHOLDER[tab]}
+            className="h-11 w-full rounded-md border border-line bg-raised pr-3 pl-9 text-fg outline-none placeholder:text-faint focus:border-signal"
+          />
+        </label>
+        <button
+          type="button"
+          aria-label={active > 0 ? `Filters, ${active} active` : 'Filters'}
+          aria-expanded={open}
+          onClick={() => setOpen((o) => !o)}
+          className={cx(
+            'inline-flex size-11 shrink-0 items-center justify-center rounded-md border',
+            active > 0 ? 'border-signal/70 text-signal' : 'border-line text-muted',
+            open && 'bg-active'
+          )}
+        >
+          <SlidersHorizontal aria-hidden className="size-5" />
+        </button>
+      </div>
+      {open && (
+        <MetricFields value={filters.metrics} onChange={(metrics) => onChange({ metrics })} />
+      )}
       {tab === 'favorites' && (
         <div role="group" aria-label="Filter favorites by surface" className="flex gap-2">
           {KINDS.map((k) => (
@@ -86,6 +111,52 @@ export function ListHeader({
             ))}
           </select>
         </label>
+      )}
+    </div>
+  );
+}
+
+const METRIC_ROWS: Array<[string, keyof MetricFilter, keyof MetricFilter, string]> = [
+  ['Distance', 'minKm', 'maxKm', 'km'],
+  ['Elevation', 'minElev', 'maxElev', 'm'],
+];
+
+function MetricFields({
+  value,
+  onChange,
+}: {
+  value: MetricFilter;
+  onChange(metrics: MetricFilter): void;
+}) {
+  const field = (key: keyof MetricFilter, placeholder: string, label: string) => (
+    <input
+      inputMode="numeric"
+      placeholder={placeholder}
+      aria-label={label}
+      value={value[key]}
+      onChange={(e) => onChange({ ...value, [key]: e.target.value })}
+      className="tnum h-10 w-20 rounded-md border border-line bg-raised px-3 text-base text-fg outline-none placeholder:text-faint focus:border-signal"
+    />
+  );
+  return (
+    <div role="group" aria-label="Filter by distance and elevation" className="space-y-2">
+      {METRIC_ROWS.map(([label, min, max, unit]) => (
+        <div key={label} className="flex items-center gap-2 text-sm text-muted">
+          <span className="w-18">{label}</span>
+          {field(min, 'min', `Minimum ${label.toLowerCase()}`)}
+          <span aria-hidden>–</span>
+          {field(max, 'max', `Maximum ${label.toLowerCase()}`)}
+          <span>{unit}</span>
+        </div>
+      ))}
+      {activeMetricCount(value) > 0 && (
+        <button
+          type="button"
+          onClick={() => onChange(EMPTY_METRIC_FILTER)}
+          className="h-10 text-sm text-signal"
+        >
+          Clear filters
+        </button>
       )}
     </div>
   );
@@ -144,7 +215,14 @@ export function EntryList({
     );
   if (entries.length === 0)
     return (
-      <EmptyList tab={tab} filtered={filters.search !== '' || filters.favoriteKind !== 'all'} />
+      <EmptyList
+        tab={tab}
+        filtered={
+          filters.search !== '' ||
+          filters.favoriteKind !== 'all' ||
+          activeMetricCount(filters.metrics) > 0
+        }
+      />
     );
 
   if (tab === 'favorites') {
@@ -186,7 +264,7 @@ export function EntryList({
 
 function EmptyList({ tab, filtered }: { tab: MobileTab; filtered: boolean }) {
   if (filtered)
-    return <EmptyState icon={<Search />}>Nothing matches. Try a shorter search.</EmptyState>;
+    return <EmptyState icon={<Search />}>Nothing matches the search or filters.</EmptyState>;
   if (tab === 'favorites')
     return (
       <EmptyState icon={<Star />}>
@@ -276,9 +354,7 @@ export function RideLine({ ride, showRoute = true }: { ride: Ride; showRoute?: b
     <>
       <span className="flex items-center gap-2">
         <BikeDot type={ride.indoor === 1 ? 'indoor' : ride.bike_type} />
-        <span className="truncate text-base font-medium text-fg">
-          {ride.title ?? 'Untitled ride'}
-        </span>
+        <span className="truncate text-base font-medium text-fg">{rideTitle(ride)}</span>
         {ride.indoor === 1 && <span className="shrink-0 text-xs text-muted">Indoor</span>}
       </span>
       <Metrics

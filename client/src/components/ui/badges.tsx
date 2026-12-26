@@ -6,6 +6,7 @@ import {
   bikeLabel,
   heatColor,
   parseRouteRating,
+  withoutDistance,
   type BikeType,
 } from '../../domain';
 import { cx } from './cx';
@@ -96,7 +97,7 @@ export function RouteName({
   className?: string;
 }) {
   const rating = parseRouteRating(name);
-  const text = (rating ? rating.rest : name) || 'Unnamed route';
+  const text = withoutDistance((rating ? rating.rest : name) ?? '') || 'Unnamed route';
   return (
     <span className={cx('flex min-w-0 items-center gap-1.5', className)}>
       {rating && <StarBadge stars={rating.stars} kind={rating.kind} />}

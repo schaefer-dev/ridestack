@@ -1,6 +1,7 @@
 import { Route as RouteIcon, SquarePen, X } from 'lucide-react';
 import { useMemo } from 'react';
 import type { RideDetail } from '../../api';
+import { rideTitle } from '../../domain';
 import {
   formatDate,
   formatDuration,
@@ -50,7 +51,7 @@ export default function RideDetailPanel({
     >
       <div className="flex items-start gap-2 px-4 pt-3">
         <div className="min-w-0 flex-1">
-          <h2 className="line-clamp-2 text-base font-semibold">{ride.title ?? 'Untitled ride'}</h2>
+          <h2 className="line-clamp-2 text-base font-semibold">{rideTitle(ride)}</h2>
           <div className="tnum mt-0.5 flex items-center gap-2 text-xs text-muted">
             {formatDate(ride.date ?? ride.start_time, { weekday: true })}{' '}
             {formatTime(ride.start_time)}

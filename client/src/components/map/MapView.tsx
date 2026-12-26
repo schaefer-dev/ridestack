@@ -42,7 +42,7 @@ import {
 } from './layers';
 import { Legends } from './Legends';
 import { MapStyleControl, ZoomControls } from './MapControls';
-import { closestPointIndex, lineBounds } from './mapUtils';
+import { CLICK_TOLERANCE_PX, closestPointIndex, lineBounds, pixelsToMeters } from './mapUtils';
 import { PANES } from './panes';
 import RideDetailPanel from './RideDetailPanel';
 import TrackInfoPopup from './TrackInfoPopup';
@@ -71,6 +71,10 @@ interface SectionPick {
 }
 
 const DEFAULT_CENTER: LatLngTuple = [49.23, 7.03];
+const FIT: L.FitBoundsOptions = { paddingTopLeft: [40, 40], paddingBottomRight: [40, 72] };
+/** Keeps a selected ride clear of its detail panel on the right. */
+const FIT_BESIDE_PANEL: L.FitBoundsOptions = { ...FIT, paddingBottomRight: [364, 72] };
+const NARROW_MAP_PX = 760;
 const SECTION_CLICK_TOLERANCE_M = 100;
 const POINT_STYLE = { color: POINT_COLORS.casing, weight: 2, fillOpacity: 1 };
 
@@ -186,6 +190,7 @@ export default function MapView({
     ? [bounds.southwest, bounds.northeast]
     : null;
 
+  const narrow = (map?.getContainer().clientWidth ?? 0) < NARROW_MAP_PX;
   const fit = useMemo(() => {
     if (selection.rideId)
       return { key: `ride:${selection.rideId}`, bounds: rideTrack ? lineBounds(rideTrack) : null };
@@ -202,7 +207,7 @@ export default function MapView({
   }, [selection.rideId, selection.routeId, rideTrack, referenceTrack, bikeFilter, bounds]);
 
   const onMapClick = useCallback(
-    async (latlng: L.LatLng) => {
+    async (latlng: L.LatLng, zoom: number) => {
       if (picking) {
         if (!rideTrack) return;
         const idx = closestPointIndex(
@@ -217,7 +222,12 @@ export default function MapView({
         return;
       }
       try {
-        const rides = await getRidesNearPoint(latlng.lat, latlng.lng, bikeFilter);
+        const rides = await getRidesNearPoint(
+          latlng.lat,
+          latlng.lng,
+          pixelsToMeters(CLICK_TOLERANCE_PX, latlng.lat, zoom),
+          bikeFilter
+        );
         setPopup(rides.length > 0 ? { position: [latlng.lat, latlng.lng], rides } : null);
       } catch (e) {
         toast.show(errorMessage(e), 'error');
@@ -274,7 +284,11 @@ export default function MapView({
             zIndex={2}
           />
         )}
-        <AutoFit fitKey={fit.key} bounds={fit.bounds} />
+        <AutoFit
+          fitKey={fit.key}
+          bounds={fit.bounds}
+          options={selection.rideId && !narrow ? FIT_BESIDE_PANEL : FIT}
+        />
         <ClickHandler onClick={onMapClick} />
         <MapPanes>
           {view.showHeatmap && heat && (
@@ -427,7 +441,7 @@ export default function MapView({
   );
 }
 
-function ClickHandler({ onClick }: { onClick(latlng: L.LatLng): void }) {
-  useMapEvents({ click: (e) => onClick(e.latlng) });
+function ClickHandler({ onClick }: { onClick(latlng: L.LatLng, zoom: number): void }) {
+  const map = useMapEvents({ click: (e) => onClick(e.latlng, map.getZoom()) });
   return null;
 }

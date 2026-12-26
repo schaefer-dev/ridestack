@@ -4,6 +4,8 @@ import tailwindcss from '@tailwindcss/vite';
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  // `npm run serve` previews the build; host names and the API proxy are shared with `server`.
+  preview: { port: 5173, strictPort: true },
   server: {
     port: 5173,
     // Vite only answers requests for localhost/IPs unless a host name is allowed here

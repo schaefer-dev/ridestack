@@ -236,6 +236,8 @@ describe('bike filter toggles', () => {
     expect(noGravel).toEqual(['road', 'mtb', 'indoor', 'unassigned']);
     expect(bikeFilterIncludes(noGravel, 'gravel')).toBe(false);
     expect(toggleBikeFilter(noGravel, 'gravel')).toBeNull();
+    // Back to no filter once every chip on screen is on again, hidden types included.
+    expect(toggleBikeFilter(['road', 'mtb'], 'gravel', ['road', 'gravel', 'mtb'])).toBeNull();
     // Hidden chips (no indoor rides, no unassigned rides) stay out of the filter.
     expect(toggleBikeFilter(null, 'gravel', ['road', 'gravel', 'mtb'])).toEqual(['road', 'mtb']);
   });

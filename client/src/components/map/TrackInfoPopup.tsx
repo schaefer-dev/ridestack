@@ -1,4 +1,5 @@
 import type { Ride } from '../../api';
+import { rideTitle } from '../../domain';
 import { formatDate, formatKm } from '../../format';
 import { BikeChip, RouteName } from '../ui/badges';
 
@@ -32,9 +33,7 @@ export default function TrackInfoPopup({
               className="w-full rounded-md px-2 py-1.5 text-left hover:bg-raised"
             >
               <span className="flex items-center gap-2">
-                <span className="min-w-0 flex-1 truncate font-medium text-fg">
-                  {r.title ?? 'Untitled ride'}
-                </span>
+                <span className="min-w-0 flex-1 truncate font-medium text-fg">{rideTitle(r)}</span>
                 <BikeChip type={r.bike_type} />
               </span>
               <span className="tnum mt-0.5 flex min-w-0 gap-3 text-xs text-muted">

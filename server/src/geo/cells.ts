@@ -27,6 +27,19 @@ export function cellNeighbourhood(lat: number, lng: number): number[] {
   return out;
 }
 
+/** Every cell that may contain a point within `radiusM`. */
+export function cellsWithin(lat: number, lng: number, radiusM: number): number[] {
+  const mPerDeg = 111_320;
+  const rows = Math.ceil(radiusM / (CELL_LAT_DEG * mPerDeg));
+  const cols = Math.ceil(radiusM / (CELL_LNG_DEG * mPerDeg * Math.cos((lat * Math.PI) / 180)));
+  const center = cellOf(lat, lng);
+  const out: number[] = [];
+  for (let dr = -rows; dr <= rows; dr++) {
+    for (let dc = -cols; dc <= cols; dc++) out.push(center + dr * COL_SPAN + dc);
+  }
+  return out;
+}
+
 /** Distinct cells visited by a densely sampled track (spacing must be below the cell size). */
 export function cellsOfTrack(points: readonly LatLng[]): number[] {
   const set = new Set<number>();

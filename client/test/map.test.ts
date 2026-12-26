@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { BASE_MAPS, sampleTileUrl } from '../src/components/map/basemaps';
 import { downsample, elevationProfile, pointAtDistance } from '../src/components/map/elevation';
 import { heatOptions, heatRamp } from '../src/components/map/heat';
-import { directionArrows } from '../src/components/map/mapUtils';
+import { decodeHeat } from '../src/api';
+import { directionArrows, pixelsToMeters } from '../src/components/map/mapUtils';
+import { rideTitle, withoutDistance } from '../src/domain';
 
 describe('heatOptions', () => {
   it('keeps rarely ridden roads visible: the opacity floor grows with intensity', () => {
@@ -21,6 +23,33 @@ describe('heatOptions', () => {
     expect(gradient[Math.round(minOpacity * 1000) / 1000]).toBe(ramp[0]);
     expect(gradient[1]).toBe(ramp[4]);
     expect(heatRamp('dark')).not.toEqual(ramp);
+  });
+});
+
+describe('map taps', () => {
+  it('allows the same miss on screen at every zoom', () => {
+    expect(pixelsToMeters(12, 49, 14)).toBeCloseTo(75, 0);
+    expect(pixelsToMeters(12, 49, 13)).toBeCloseTo(150, 0);
+    expect(pixelsToMeters(12, 49, 3)).toBe(2500);
+  });
+});
+
+describe('decodeHeat', () => {
+  it('undoes the delta encoding', () => {
+    expect(decodeHeat([4_900_000, 700_000, 3, 50, -20, 1])).toEqual([
+      [49, 7, 3],
+      [49.0005, 6.9998, 1],
+    ]);
+  });
+});
+
+describe('display names', () => {
+  it('leaves out what is shown elsewhere', () => {
+    expect(withoutDistance('Girona loop via Banyoles · 53 km')).toBe('Girona loop via Banyoles');
+    expect(withoutDistance('Girona loop · 53 km (2)')).toBe('Girona loop (2)');
+    expect(withoutDistance('Route · 53 km gravel')).toBe('Route · 53 km gravel');
+    expect(rideTitle({ title: '6S Sant Feliu coast' })).toBe('Sant Feliu coast');
+    expect(rideTitle({ title: null })).toBe('Untitled ride');
   });
 });
 
