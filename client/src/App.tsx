@@ -73,7 +73,7 @@ function DesktopApp() {
   const [savedTab, setSavedTab] = usePersistentState<AppTab>('sidebar-tab', 'routes');
   const [location, navigate] = useAppLocation();
   const tab = location.tab ?? (isTab(savedTab) ? savedTab : 'routes');
-  const { routeId, rideId } = location;
+  const { routeId, rideId, climbId } = location;
   const selection = useMemo<Selection>(() => ({ routeId, rideId }), [routeId, rideId]);
   const [showImport, setShowImport] = useState(false);
   // Selecting or switching tabs hides the hovered row without a mouseleave, so clear explicitly.
@@ -87,13 +87,14 @@ function DesktopApp() {
   const go = useCallback(
     (patch: Partial<AppLocation & { tab: AppTab }>) => {
       clearPreview();
-      const next = { tab, routeId, rideId, ...patch };
+      const next = { tab, routeId, rideId, climbId, ...patch };
+      if (next.tab !== 'climbs') delete next.climbId;
       setSavedTab(parentTab(next.tab));
       // Stepping through rides is one step back, not one per ride.
       const replace = !!rideId && !!next.rideId && next.routeId === routeId && next.tab === tab;
       navigate(next, { replace });
     },
-    [clearPreview, navigate, setSavedTab, tab, routeId, rideId]
+    [clearPreview, navigate, setSavedTab, tab, routeId, rideId, climbId]
   );
 
   /** Selecting a ride from the map or the ride list also shows its route context. */
@@ -104,6 +105,11 @@ function DesktopApp() {
   );
   const selectRoute = useCallback(
     (route: string | null) => go({ routeId: route, rideId: null }),
+    [go]
+  );
+  /** Opens a climb, or the list of climbs; a selected ride stays selected. */
+  const showClimb = useCallback(
+    (climb: number | null) => go({ tab: 'climbs', climbId: climb ?? undefined, routeId: null }),
     [go]
   );
   const changeTab = useCallback((t: AppTab) => go({ tab: t }), [go]);
@@ -124,6 +130,8 @@ function DesktopApp() {
           onSelectRide={selectRide}
           onSelectRoute={selectRoute}
           onShowRoute={showRoute}
+          climbId={climbId ?? null}
+          onSelectClimb={showClimb}
           bikeFilter={bikeFilter}
           onBikeFilterChange={setBikeFilter}
           onImportClick={() => setShowImport(true)}
@@ -138,6 +146,8 @@ function DesktopApp() {
           onViewChange={updateView}
           onSelectRide={selectRide}
           onShowRoute={showRoute}
+          climbId={climbId ?? null}
+          onShowClimb={showClimb}
           onClearSelection={() => selectRoute(null)}
         />
       </main>

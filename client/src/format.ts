@@ -37,6 +37,16 @@ export function formatDuration(seconds: number | null | undefined): string {
   return `${h}:${String(m).padStart(2, '0')} h`;
 }
 
+/** A time on a climb: "3:07" or "1:02:45". */
+export function formatClock(seconds: number | null | undefined): string {
+  if (seconds == null || !Number.isFinite(seconds)) return '–';
+  const s = Math.round(seconds);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  return h > 0 ? `${h}:${pad(m)}:${pad(s % 60)}` : `${m}:${pad(s % 60)}`;
+}
+
 export function formatKm(km: number | null | undefined, digits = 1): string {
   return km == null || !Number.isFinite(km) ? '–' : `${km.toFixed(digits)} km`;
 }

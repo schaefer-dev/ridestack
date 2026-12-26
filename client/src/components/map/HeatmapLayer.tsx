@@ -1,10 +1,10 @@
 import L from 'leaflet';
 import 'leaflet.heat';
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMap } from 'react-leaflet';
 import type { HeatPoint } from '../../api';
 import type { MapTone } from './basemaps';
-import { heatOptions, heatRadius } from './heat';
+import { fillGaps, GAP_ZOOM, heatOptions, heatZoomOptions } from './heat';
 
 interface Props {
   points: HeatPoint[];
@@ -21,14 +21,19 @@ interface Props {
 export default function HeatmapLayer({ points, intensity, opacity, tone }: Props) {
   const map = useMap();
   const layerRef = useRef<L.HeatLayer | null>(null);
+  const [close, setClose] = useState(() => map.getZoom() >= GAP_ZOOM);
+  const drawn = useMemo(() => (close ? fillGaps(points) : points), [close, points]);
   const { pointIntensity, max, minOpacity, gradient } = heatOptions(intensity, tone);
 
   useEffect(() => {
-    const layer = L.heatLayer([], { maxZoom: 18, ...heatRadius(map.getZoom()) });
+    const layer = L.heatLayer([], heatZoomOptions(map.getZoom()));
     layer.addTo(map);
     layer._canvas?.classList.add('leaflet-heatmap-layer');
     layerRef.current = layer;
-    const onZoom = () => layer.setOptions(heatRadius(map.getZoom()));
+    const onZoom = () => {
+      layer.setOptions(heatZoomOptions(map.getZoom()));
+      setClose(map.getZoom() >= GAP_ZOOM);
+    };
     map.on('zoomend', onZoom);
     return () => {
       map.off('zoomend', onZoom);
@@ -40,8 +45,8 @@ export default function HeatmapLayer({ points, intensity, opacity, tone }: Props
   }, [map]);
 
   useEffect(() => {
-    layerRef.current?.setLatLngs(points.map(([lat, lng, n]) => [lat, lng, n * pointIntensity]));
-  }, [points, pointIntensity]);
+    layerRef.current?.setLatLngs(drawn.map(([lat, lng, n]) => [lat, lng, n * pointIntensity]));
+  }, [drawn, pointIntensity]);
 
   // The gradient object is rebuilt every render; its inputs are what matter.
   const gradientKey = JSON.stringify(gradient);

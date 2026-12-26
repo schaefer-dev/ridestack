@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { BASE_MAPS, sampleTileUrl } from '../src/components/map/basemaps';
 import { downsample, elevationProfile, pointAtDistance } from '../src/components/map/elevation';
-import { heatOptions, heatRamp } from '../src/components/map/heat';
-import { decodeHeat } from '../src/api';
+import { fillGaps, heatOptions, heatRamp } from '../src/components/map/heat';
+import { decodeHeat, type HeatPoint } from '../src/api';
 import { directionArrows, pixelsToMeters } from '../src/components/map/mapUtils';
 import { rideTitle, routeTitle } from '../src/domain';
 
@@ -127,5 +127,19 @@ describe('directionArrows', () => {
         3
       )
     ).toEqual([]);
+  });
+});
+
+describe('fillGaps', () => {
+  it('fills the line between neighbouring points, but not across a gap', () => {
+    const near: HeatPoint[] = [
+      [47.50001, 9.50001, 4],
+      [47.50001, 9.50071, 2],
+    ];
+    const filled = fillGaps(near);
+    expect(filled).toHaveLength(3);
+    expect(filled[2]![2]).toBe(2);
+    expect(filled[2]![1]).toBeCloseTo(9.50036, 4);
+    expect(fillGaps([near[0]!, [47.50001, 9.503, 2]])).toHaveLength(2);
   });
 });

@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
-import { ChevronRight, Compass, SlidersHorizontal, Sparkles, Upload } from 'lucide-react';
-import { useState, type ChangeEvent } from 'react';
+import { ChevronRight, Compass, Mountain, SlidersHorizontal, Sparkles, Upload } from 'lucide-react';
+import { useState, type ChangeEvent, type ReactNode } from 'react';
 import type { Selection } from '../App';
 import { getBikes, getStats, getSuggestions, type BikeFilter, type Stats } from '../api';
 import {
@@ -14,6 +14,7 @@ import { parentTab, TABS, type AppTab } from '../nav';
 import { qk } from '../queryKeys';
 import BikesView from './bikes/BikesView';
 import GarageStrip from './bikes/GarageStrip';
+import ClimbsTab from './climbs/ClimbsTab';
 import IdeasTab from './ideas/IdeasTab';
 import { activeMetricCount, EMPTY_METRIC_FILTER, type MetricFilter } from './sidebar/metricFilter';
 import RidesTab from './sidebar/RidesTab';
@@ -34,6 +35,8 @@ interface Props {
   onSelectRide(rideId: string | null, routeId?: string | null): void;
   onSelectRoute(routeId: string | null): void;
   onShowRoute(routeId: string): void;
+  climbId: number | null;
+  onSelectClimb(climbId: number | null): void;
   bikeFilter: BikeFilter;
   onBikeFilterChange(filter: BikeFilter): void;
   onImportClick(): void;
@@ -151,7 +154,14 @@ export default function Sidebar(props: Props) {
             selection={props.selection}
             hint={
               <>
-                <IdeasLink onOpen={() => props.onTabChange('ideas')} />
+                <div className="mb-1 flex gap-1">
+                  <ViewLink icon={<Compass />} onOpen={() => props.onTabChange('ideas')}>
+                    What to ride today?
+                  </ViewLink>
+                  <ViewLink icon={<Mountain />} onOpen={() => props.onTabChange('climbs')}>
+                    Climbs
+                  </ViewLink>
+                </div>
                 <SuggestionsHint
                   strong={suggestions?.counts.strong ?? 0}
                   planned={suggestions?.planned_routes.rated ?? 0}
@@ -170,6 +180,15 @@ export default function Sidebar(props: Props) {
             onBack={() => props.onTabChange('routes')}
             onSelectRoute={props.onSelectRoute}
             onShowRoute={props.onShowRoute}
+          />
+        ) : props.tab === 'climbs' ? (
+          <ClimbsTab
+            bikeFilter={props.bikeFilter}
+            climbId={props.climbId}
+            selectedRideId={props.selection.rideId}
+            onBack={() => props.onTabChange('routes')}
+            onSelectClimb={props.onSelectClimb}
+            onSelectRide={props.onSelectRide}
           />
         ) : props.tab === 'suggestions' ? (
           <SuggestionsTab
@@ -192,16 +211,25 @@ export default function Sidebar(props: Props) {
   );
 }
 
-function IdeasLink({ onOpen }: { onOpen(): void }) {
+function ViewLink({
+  icon,
+  onOpen,
+  children,
+}: {
+  icon: ReactNode;
+  onOpen(): void;
+  children: ReactNode;
+}) {
   return (
     <button
       type="button"
       onClick={onOpen}
-      className="mb-1 flex w-full items-center gap-2 rounded-md border border-line bg-raised/40 px-3 py-2 text-left text-sm font-medium text-fg transition-colors hover:bg-raised"
+      className="flex flex-auto items-center gap-2 rounded-md border border-line bg-raised/40 px-3 py-2 text-left text-sm font-medium text-fg transition-colors hover:bg-raised"
     >
-      <Compass aria-hidden className="size-4 shrink-0 text-signal" />
-      <span className="flex-1">What to ride today?</span>
-      <ChevronRight aria-hidden className="size-3.5 shrink-0 text-faint" />
+      <span aria-hidden className="shrink-0 text-signal [&>svg]:size-4">
+        {icon}
+      </span>
+      {children}
     </button>
   );
 }

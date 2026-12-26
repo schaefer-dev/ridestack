@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import type { AppContext } from '../app.ts';
+import { rideClimbs } from '../climbs/climbRepo.ts';
 import { BIKE_TYPES, type BikeType } from '../domain.ts';
 import { BadRequestError, NotFoundError } from '../errors.ts';
 import { pathLengthM } from '../geo/geo.ts';
@@ -178,6 +179,7 @@ export function ridesRouter(ctx: AppContext): Router {
       track: track.map((p) => [p.lat, p.lng]),
       elevation: track.map((p) => p.ele),
       devices: rides.listDevices(db, id),
+      climbs: rideClimbs(db, id),
     });
   });
 

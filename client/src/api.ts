@@ -57,6 +57,7 @@ export interface RideDetail extends Ride {
   track: LatLngTuple[];
   elevation: Array<number | null>;
   devices: Array<Record<string, string | number | null>>;
+  climbs: RideClimb[];
 }
 
 export interface RouteSummary {
@@ -316,6 +317,54 @@ export type IdeaParams = { km?: number; minutes?: number; bike_type?: BikeType }
 
 export const getIdeas = async (params: IdeaParams) =>
   (await http.get<Ideas>('/ideas', { params })).data;
+
+// ---- climbs -----------------------------------------------------------------------------------
+
+export interface ClimbSummary {
+  id: number;
+  name: string | null;
+  length_m: number;
+  gain_m: number;
+  ride_count: number;
+  best_s: number | null;
+  last_ridden: string | null;
+}
+
+export interface ClimbEffort {
+  ride_id: string;
+  /** Where on the ride it started; a ride can go up more than once. */
+  from_m: number;
+  duration_s: number | null;
+  title: string | null;
+  bike_type: BikeType | null;
+  date: string | null;
+}
+
+export interface ClimbDetail extends ClimbSummary {
+  line: LatLngTuple[];
+  /** Fastest first. */
+  efforts: ClimbEffort[];
+}
+
+export interface RideClimb {
+  id: number;
+  name: string | null;
+  length_m: number;
+  gain_m: number;
+  from_m: number;
+  duration_s: number;
+  /** Place of this time among all `timed` ones on the climb. */
+  place: number;
+  timed: number;
+}
+
+export const getClimbs = async (bikeType: BikeFilter) =>
+  (await http.get<ClimbSummary[]>('/climbs', { params: bikeParams(bikeType) })).data;
+
+export const getClimb = async (id: number) => (await http.get<ClimbDetail>(`/climbs/${id}`)).data;
+
+export const renameClimb = async (id: number, name: string) =>
+  (await http.patch<ClimbDetail>(`/climbs/${id}`, { name })).data;
 
 // ---- spots ------------------------------------------------------------------------------------
 

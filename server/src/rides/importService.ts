@@ -3,6 +3,7 @@
  * duplicate check → one transaction (ride row, track, geometry, cells, devices, route) → done.
  */
 import { randomUUID } from 'node:crypto';
+import { scanPendingRides, scanRide } from '../climbs/climbRepo.ts';
 import type { DB } from '../db/connection.ts';
 import { stmt } from '../db/stmt.ts';
 import type { BikeType, Provider, RideDevice } from '../domain.ts';
@@ -212,6 +213,7 @@ export class RideImporter {
       rides.saveGeometry(db, id, geometry);
       if (parsed.devices?.length) rides.saveDevices(db, id, parsed.devices);
       this.#routes.assignRide(id);
+      scanRide(db, id);
     })();
 
     return { status: 'imported', ride: rides.getRide(db, id)! };
@@ -220,7 +222,7 @@ export class RideImporter {
 
 /**
  * Brings derived data up to date: geometry for rides that lack it (or have an outdated version),
- * then routes for rides without one. With no routes at all (first run) a full clustering is done,
+ * then climbs, then routes for rides without one. With no routes at all (first run) a full clustering is done,
  * which gives better groups than assigning rides one by one.
  */
 export function ensureDerivedData(
@@ -237,6 +239,11 @@ export function ensureDerivedData(
     for (const id of ids) save(id);
     logger.info(`Computed geometry for ${ids.length} ride(s) in ${Date.now() - started} ms`);
   }
+
+  const scanStarted = Date.now();
+  const scanned = scanPendingRides(db);
+  if (scanned > 0)
+    logger.info(`Searched ${scanned} ride(s) for climbs in ${Date.now() - scanStarted} ms`);
 
   const unrouted = (
     db

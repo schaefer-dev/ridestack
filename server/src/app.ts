@@ -2,6 +2,7 @@ import compression from 'compression';
 import express from 'express';
 import { errorHandler } from './api/http.ts';
 import { bikesRouter } from './api/bikes.ts';
+import { climbsRouter } from './api/climbs.ts';
 import { ideasRouter } from './api/ideas.ts';
 import { heatmapRouter } from './api/heatmap.ts';
 import { ridesRouter } from './api/rides.ts';
@@ -78,6 +79,7 @@ export function createApp(ctx: AppContext): express.Express {
   });
   app.use('/api/rides', ridesRouter(ctx));
   app.use('/api/routes', routesRouter(ctx));
+  app.use('/api/climbs', climbsRouter(ctx));
   app.use('/api/ideas', ideasRouter(ctx));
   app.use('/api/spots', spotsRouter(ctx));
   app.use('/api/heatmap', heatmapRouter(ctx));

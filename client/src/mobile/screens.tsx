@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { ChevronLeft, ChevronRight, Route as RouteIcon } from 'lucide-react';
 import { useMemo, type ReactNode } from 'react';
 import { getRide, getRoute, type LatLngTuple, type Ride } from '../api';
+import { RideClimbs } from '../components/climbs/RideClimbs';
 import { SpotPicker } from '../components/SpotPicker';
 import { deviceNames } from '../components/map/devices';
 import { elevationProfile } from '../components/map/elevation';
@@ -213,6 +214,7 @@ export function RideScreen({
               <ElevationProfile points={profile} onHover={onScrub} />
             </div>
           )}
+          <RideClimbs climbs={ride.climbs} large />
           {ride.route_id && onShowRoute ? (
             <button
               type="button"

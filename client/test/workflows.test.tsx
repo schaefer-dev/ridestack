@@ -4,8 +4,17 @@ import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ViewSettings } from '../src/App';
-import type { Bike, Ride, RouteDetail, RouteSummary, Stats, SyncStatus } from '../src/api';
+import type {
+  Bike,
+  ClimbDetail,
+  Ride,
+  RouteDetail,
+  RouteSummary,
+  Stats,
+  SyncStatus,
+} from '../src/api';
 import { MapStyleControl } from '../src/components/map/MapControls';
+import ClimbsTab from '../src/components/climbs/ClimbsTab';
 import IdeasTab from '../src/components/ideas/IdeasTab';
 import Sidebar from '../src/components/Sidebar';
 import RidesTab from '../src/components/sidebar/RidesTab';
@@ -29,6 +38,9 @@ vi.mock('../src/api', async (importOriginal) => ({
   getSyncStatus: vi.fn(),
   getBikes: vi.fn(),
   getIdeas: vi.fn(),
+  getClimbs: vi.fn(),
+  getClimb: vi.fn(),
+  renameClimb: vi.fn(),
 }));
 const api = await import('../src/api');
 
@@ -441,6 +453,8 @@ describe('Sidebar', () => {
         onSelectRide={vi.fn()}
         onSelectRoute={vi.fn()}
         onShowRoute={vi.fn()}
+        climbId={null}
+        onSelectClimb={vi.fn()}
         bikeFilter={null}
         onBikeFilterChange={onBikeFilterChange}
         onImportClick={vi.fn()}
@@ -574,6 +588,8 @@ describe('Sidebar', () => {
         onSelectRide={vi.fn()}
         onSelectRoute={vi.fn()}
         onShowRoute={vi.fn()}
+        climbId={null}
+        onSelectClimb={vi.fn()}
         bikeFilter={null}
         onBikeFilterChange={vi.fn()}
         onImportClick={vi.fn()}
@@ -602,5 +618,74 @@ describe('Ride ideas', () => {
     rerender(<IdeasTab selectedRouteId="r1" {...props} />);
     await userEvent.click(await screen.findByRole('button', { name: 'Open route' }));
     expect(onShowRoute).toHaveBeenCalledWith('r1');
+  });
+});
+
+describe('Climbs', () => {
+  const climb: ClimbDetail = {
+    id: 7,
+    name: 'Hausberg',
+    length_m: 2000,
+    gain_m: 120,
+    ride_count: 2,
+    best_s: 362,
+    last_ridden: '2025-06-01',
+    line: [],
+    efforts: [
+      {
+        ride_id: 'ride-2',
+        from_m: 900,
+        duration_s: 362,
+        title: 'Abendrunde',
+        bike_type: 'road',
+        date: '2025-06-01',
+      },
+      {
+        ride_id: 'ride-1',
+        from_m: 5000,
+        duration_s: 418,
+        title: 'Waldrunde',
+        bike_type: 'gravel',
+        date: '2025-05-01',
+      },
+    ],
+  };
+  const props = () => ({
+    bikeFilter: null,
+    selectedRideId: null,
+    onBack: vi.fn(),
+    onSelectClimb: vi.fn(),
+    onSelectRide: vi.fn(),
+  });
+
+  it('sorts the list and opens a climb', async () => {
+    const steep = { ...climb, id: 8, name: 'Rampe', gain_m: 200, ride_count: 1 };
+    vi.mocked(api.getClimbs).mockResolvedValue([climb, steep]);
+    const p = props();
+    render(<ClimbsTab climbId={null} {...p} />, { wrapper });
+    const names = () => screen.getAllByText(/Hausberg|Rampe/).map((e) => e.textContent);
+    await screen.findByText('Hausberg');
+    expect(names()).toEqual(['Hausberg', 'Rampe']);
+    await userEvent.selectOptions(screen.getByLabelText('Sort climbs'), 'Steepest');
+    expect(names()).toEqual(['Rampe', 'Hausberg']);
+    await userEvent.click(screen.getByText('Rampe'));
+    expect(p.onSelectClimb).toHaveBeenCalledWith(8);
+  });
+
+  it('shows every time up a climb, selects its ride and renames it', async () => {
+    vi.mocked(api.getClimbs).mockResolvedValue([climb]);
+    vi.mocked(api.getClimb).mockResolvedValue(climb);
+    vi.mocked(api.renameClimb).mockResolvedValue({ ...climb, name: 'Wand' });
+    const p = props();
+    render(<ClimbsTab climbId={7} {...p} />, { wrapper });
+    const times = await screen.findAllByText(/^\d+:\d\d$/, { selector: 'ol *' });
+    expect(times.map((t) => t.textContent)).toEqual(['6:02', '6:58']);
+    await userEvent.click(screen.getByText('Abendrunde'));
+    expect(p.onSelectRide).toHaveBeenCalledWith('ride-2');
+    await userEvent.click(screen.getByRole('button', { name: 'Rename' }));
+    await userEvent.clear(screen.getByLabelText('Climb name'));
+    await userEvent.type(screen.getByLabelText('Climb name'), 'Wand{Enter}');
+    expect(api.renameClimb).toHaveBeenCalledWith(7, 'Wand');
+    expect(await screen.findByRole('heading', { name: 'Wand' })).toBeInTheDocument();
   });
 });

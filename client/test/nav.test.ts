@@ -10,6 +10,11 @@ describe('app location', () => {
     expect(parseLocation(formatLocation(location))).toEqual(location);
   });
 
+  it('links to a climb', () => {
+    expect(parseLocation('#/climbs?climb=7')).toMatchObject({ tab: 'climbs', climbId: 7 });
+    expect(parseLocation('#/climbs?climb=x').climbId).toBeUndefined();
+  });
+
   it('accepts the short link used by the task feed and ignores unknown tabs', () => {
     expect(parseLocation('#bikes').tab).toBe('bikes');
     expect(parseLocation('#/nope')).toEqual({ tab: null, routeId: null, rideId: null });

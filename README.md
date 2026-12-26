@@ -70,6 +70,8 @@ cloud account or subscription, and a Raspberry Pi is enough to run it.
   date.
 - **What to ride today?**: pick a time or distance and a bike and get three of your rated routes near
   home, weighted by stars, how long ago you rode them and the current wind (from Open-Meteo).
+- **Climbs**: found automatically from the elevation of your rides. Every ride up counts, whatever
+  route it was on, so you can compare your times.
 - **GPX export**: download or share a route for your head unit, without timestamps.
 - **Marked spots**: click a road and tag it (great stretch, view, water, mud, blocked, …) to
   remember it for later rides.

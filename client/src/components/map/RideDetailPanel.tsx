@@ -11,6 +11,7 @@ import {
   formatSpeed,
   formatTime,
 } from '../../format';
+import { RideClimbs } from '../climbs/RideClimbs';
 import { BikeChip, RouteName } from '../ui/badges';
 import { Button, IconButton } from '../ui/Button';
 import { Figure } from '../ui/Metrics';
@@ -23,6 +24,7 @@ export default function RideDetailPanel({
   ride,
   showRouteAction,
   onShowRoute,
+  onShowClimb,
   onClose,
   onHoverPoint,
 }: {
@@ -30,6 +32,7 @@ export default function RideDetailPanel({
   /** Offer "Show route" (the ride has a route that isn't shown yet). */
   showRouteAction: boolean;
   onShowRoute(routeId: string): void;
+  onShowClimb(climbId: number): void;
   onClose(): void;
   onHoverPoint(index: number | null): void;
 }) {
@@ -82,6 +85,12 @@ export default function RideDetailPanel({
       {profile.length > 1 && (
         <div className="px-4 pt-4">
           <ElevationProfile points={profile} onHover={onHoverPoint} />
+        </div>
+      )}
+
+      {ride.climbs.length > 0 && (
+        <div className="px-4 pt-3">
+          <RideClimbs climbs={ride.climbs} onOpen={onShowClimb} />
         </div>
       )}
 

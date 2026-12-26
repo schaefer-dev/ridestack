@@ -3,6 +3,7 @@
  * and naming.
  */
 import { randomUUID } from 'node:crypto';
+import { nameClimbs } from '../climbs/naming.ts';
 import type { DB } from '../db/connection.ts';
 import { stmt } from '../db/stmt.ts';
 import { ConflictError, NotFoundError } from '../errors.ts';
@@ -327,7 +328,7 @@ export class RouteService {
 
   /**
    * Gives every route without a user-chosen name the best automatic name: a custom ride title if
-   * any member has one, else place names, else a fallback. Async because of geocoding; never runs
+   * any member has one, else place names, else a fallback. Names climbs too. Async because of geocoding; never runs
    * inside a transaction.
    */
   async nameRoutes(): Promise<number> {
@@ -363,6 +364,7 @@ export class RouteService {
       routes.setRouteName(db, route.id, name, next.source);
       changed++;
     }
+    await nameClimbs(db, this.#geocoder);
     return changed;
   }
 

@@ -20,7 +20,7 @@ import { useIdeas } from '../components/ideas/useIdeas';
 import { countFavorites } from '../components/sidebar/favorites';
 import { cx } from '../components/ui/cx';
 import { ridesFilter } from '../domain';
-import { formatLocation, parseLocation } from '../nav';
+import { formatLocation, parentTab, parseLocation } from '../nav';
 import { qk } from '../queryKeys';
 import { usePersistentState } from '../usePersistentState';
 import { BikesScreen } from './BikesScreen';
@@ -98,7 +98,8 @@ function screenUrl(tab: MobileTab, screen: Screen): string {
 /** Without a link the app starts on the ride ideas. */
 function initialTab(): MobileTab {
   const { tab } = parseLocation(window.location.hash);
-  return tab === 'suggestions' ? 'routes' : (tab ?? 'ideas');
+  if (tab === null || tab === 'ideas') return 'ideas';
+  return parentTab(tab);
 }
 
 /** Bikes have nothing to show on the map and ideas start with a question: open those tabs. */

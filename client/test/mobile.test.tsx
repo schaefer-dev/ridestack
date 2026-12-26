@@ -268,6 +268,18 @@ describe('MobileApp', () => {
       ],
       elevation: [100, 150, 120],
       devices: [{ manufacturer: 'Hammerhead', product_name: 'Karoo' }],
+      climbs: [
+        {
+          id: 7,
+          name: 'Hausberg',
+          length_m: 2000,
+          gain_m: 120,
+          from_m: 900,
+          duration_s: 402,
+          place: 2,
+          timed: 9,
+        },
+      ],
     };
     vi.mocked(api.getRide).mockResolvedValue(rideDetail);
   });
@@ -325,6 +337,8 @@ describe('MobileApp', () => {
 
     expect(await screen.findByRole('heading', { name: 'Waldrunde #2' })).toBeInTheDocument();
     expect(screen.getByText('Hammerhead Karoo')).toBeInTheDocument();
+    const climbs = screen.getByRole('region', { name: 'Climbs of this ride' });
+    expect(climbs).toHaveTextContent('Hausberg2.0 km at 6.0%6:422. of 9');
     // Opened from its route, so no "Show route" link back to it.
     expect(screen.queryByText('Show route')).not.toBeInTheDocument();
 

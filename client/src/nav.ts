@@ -1,8 +1,8 @@
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
 
 export const TABS = ['routes', 'rides', 'bikes'] as const;
-const EXTRA_VIEWS = ['ideas', 'suggestions'] as const;
-/** The tabs plus views opened from the route list: ride ideas and the review of names. */
+const EXTRA_VIEWS = ['ideas', 'climbs', 'suggestions'] as const;
+/** The tabs plus views opened from the route list: ride ideas, climbs and the review of names. */
 export type AppTab = (typeof TABS)[number] | (typeof EXTRA_VIEWS)[number];
 
 /** The tab a view belongs to. */
@@ -19,23 +19,27 @@ export interface AppLocation {
   tab: AppTab | null;
   routeId: string | null;
   rideId: string | null;
+  climbId?: number;
 }
 
 /** Reads "#/routes?route=…&ride=…". "#bikes" (links in older todos) works too. */
 export function parseLocation(hash: string): AppLocation {
   const [path = '', query = ''] = hash.replace(/^#\/?/, '').split('?');
   const params = new URLSearchParams(query);
+  const climbId = Number(params.get('climb'));
   return {
     tab: isTab(path) ? path : null,
     routeId: params.get('route'),
     rideId: params.get('ride'),
+    ...(climbId > 0 ? { climbId } : {}),
   };
 }
 
-export function formatLocation({ tab, routeId, rideId }: AppLocation): string {
+export function formatLocation({ tab, routeId, rideId, climbId }: AppLocation): string {
   const params = new URLSearchParams();
   if (routeId) params.set('route', routeId);
   if (rideId) params.set('ride', rideId);
+  if (climbId) params.set('climb', String(climbId));
   const query = params.toString();
   return `#/${tab ?? ''}${query ? `?${query}` : ''}`;
 }

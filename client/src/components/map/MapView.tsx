@@ -8,6 +8,7 @@ import {
   deleteSpot,
   errorMessage,
   getAllTracks,
+  getClimb,
   getDeviation,
   getHeatmapData,
   getMapBounds,
@@ -53,6 +54,9 @@ interface Props {
   onViewChange(patch: Partial<ViewSettings>): void;
   onSelectRide(rideId: string | null, routeId?: string | null): void;
   onShowRoute(routeId: string, rideId?: string | null): void;
+  /** Drawn and kept in view, also while one of its rides is selected. */
+  climbId: number | null;
+  onShowClimb(climbId: number): void;
   onClearSelection(): void;
 }
 
@@ -77,6 +81,8 @@ export default function MapView({
   onViewChange,
   onSelectRide,
   onShowRoute,
+  climbId,
+  onShowClimb,
   onClearSelection,
 }: Props) {
   const toast = useToast();
@@ -152,11 +158,25 @@ export default function MapView({
     queryFn: () => getRideLine(previewRideId!),
     enabled: !!previewRideId,
   });
+  const { data: climb } = useQuery({
+    queryKey: qk.climb(climbId),
+    queryFn: () => getClimb(climbId!),
+    enabled: climbId !== null,
+  });
+  const previewClimbId = preview?.kind === 'climb' ? Number(preview.id) : null;
+  const { data: previewClimb } = useQuery({
+    queryKey: qk.climb(previewClimbId),
+    queryFn: () => getClimb(previewClimbId!),
+    enabled: previewClimbId !== null,
+  });
+  const climbLine = climb?.line ?? null;
   const previewTrack = previewRouteId
     ? (previewRoute?.reference_track ?? null)
     : previewRideId
       ? (previewRideLine ?? null)
-      : null;
+      : previewClimbId !== null
+        ? (previewClimb?.line ?? null)
+        : climbLine;
 
   const rideTrack = ride && ride.id === selection.rideId ? ride.track : null;
   const referenceTrack = route?.reference_track ?? null;
@@ -171,6 +191,8 @@ export default function MapView({
 
   const narrow = (map?.getContainer().clientWidth ?? 0) < NARROW_MAP_PX;
   const fit = useMemo(() => {
+    if (climbId !== null)
+      return { key: `climb:${climbId}`, bounds: climbLine ? lineBounds(climbLine) : null };
     if (selection.rideId)
       return { key: `ride:${selection.rideId}`, bounds: rideTrack ? lineBounds(rideTrack) : null };
     if (selection.routeId) {
@@ -183,7 +205,16 @@ export default function MapView({
       key: `all:${bikeFilter ?? ''}`,
       bounds: bounds ? ([bounds.southwest, bounds.northeast] as [LatLngTuple, LatLngTuple]) : null,
     };
-  }, [selection.rideId, selection.routeId, rideTrack, referenceTrack, bikeFilter, bounds]);
+  }, [
+    climbId,
+    climbLine,
+    selection.rideId,
+    selection.routeId,
+    rideTrack,
+    referenceTrack,
+    bikeFilter,
+    bounds,
+  ]);
 
   const onMapClick = useCallback(
     async (latlng: L.LatLng, zoom: number) => {
@@ -243,7 +274,7 @@ export default function MapView({
         <AutoFit
           fitKey={fit.key}
           bounds={fit.bounds}
-          options={selection.rideId && !narrow ? FIT_BESIDE_PANEL : FIT}
+          options={(selection.rideId || climbId !== null) && !narrow ? FIT_BESIDE_PANEL : FIT}
         />
         <ClickHandler onClick={onMapClick} />
         <MapPanes>
@@ -331,6 +362,7 @@ export default function MapView({
           ride={ride}
           showRouteAction={!!ride.route_id && ride.route_id !== selection.routeId}
           onShowRoute={(routeId) => onShowRoute(routeId, ride.id)}
+          onShowClimb={onShowClimb}
           onClose={clearSelection}
           onHoverPoint={(index) =>
             setHoverPoint(index === null ? null : { rideId: ride.id, index })

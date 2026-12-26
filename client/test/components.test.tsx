@@ -95,6 +95,7 @@ describe('RideDetailPanel', () => {
     track: [],
     elevation: [],
     devices: [],
+    climbs: [],
   });
   const show = (r: RideDetail) =>
     render(
@@ -102,6 +103,7 @@ describe('RideDetailPanel', () => {
         ride={r}
         showRouteAction={false}
         onShowRoute={vi.fn()}
+        onShowClimb={vi.fn()}
         onClose={vi.fn()}
         onHoverPoint={vi.fn()}
       />

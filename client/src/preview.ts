@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useMemo, useRef, useState } fro
 
 /** A sidebar row under the cursor whose line is previewed on the map. */
 export interface PreviewTarget {
-  kind: 'route' | 'ride';
+  kind: 'route' | 'ride' | 'climb';
   id: string;
 }
 
