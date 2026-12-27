@@ -3,7 +3,7 @@
  * duplicate check → one transaction (ride row, track, geometry, cells, devices, route) → done.
  */
 import { randomUUID } from 'node:crypto';
-import { scanPendingRides, scanRide } from '../climbs/climbRepo.ts';
+import { scanPendingRides, scanRide, summarizeEfforts } from '../climbs/climbRepo.ts';
 import type { DB } from '../db/connection.ts';
 import { stmt } from '../db/stmt.ts';
 import type { BikeType, Provider, RideDevice } from '../domain.ts';
@@ -12,6 +12,7 @@ import { logger } from '../logger.ts';
 import type { RouteService } from '../matching/routeService.ts';
 import type { ParsedActivity } from '../parsers/parsedActivity.ts';
 import { computeGeometry } from '../track/geometry.ts';
+import type { SensorSample } from '../track/sensors.ts';
 import * as rides from './repo.ts';
 
 /** Two recordings starting within this window are the same ride. */
@@ -61,6 +62,7 @@ export interface ExternalLink {
   movingTimeS: number | null;
   avgPowerW?: number | null;
   normalizedPowerW?: number | null;
+  sensors?: readonly SensorSample[];
   devices?: readonly RideDevice[];
 }
 
@@ -165,6 +167,10 @@ export class RideImporter {
       if (link.devices?.length && !rides.hasDevices(db, ride.id)) {
         rides.saveDevices(db, ride.id, link.devices);
       }
+      if (link.sensors?.length && rides.loadSensors(db, ride.id).length === 0) {
+        rides.saveSensors(db, ride.id, link.sensors);
+        summarizeEfforts(db, ride.id);
+      }
     })();
     return { status: 'linked' };
   }
@@ -210,6 +216,7 @@ export class RideImporter {
         hammerheadActivityId: opts.hammerheadActivityId ?? null,
       });
       rides.saveTrack(db, id, parsed.points);
+      if (parsed.sensors?.length) rides.saveSensors(db, id, parsed.sensors);
       rides.saveGeometry(db, id, geometry);
       if (parsed.devices?.length) rides.saveDevices(db, id, parsed.devices);
       this.#routes.assignRide(id);

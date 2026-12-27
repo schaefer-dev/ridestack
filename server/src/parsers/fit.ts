@@ -2,6 +2,7 @@ import { Decoder, Stream } from '@garmin/fitsdk';
 import { unzipSync } from 'fflate';
 import type { RideDevice } from '../domain.ts';
 import type { TrackPoint } from '../track/codec.ts';
+import type { SensorSample } from '../track/sensors.ts';
 import { classifyActivityType } from './activityType.ts';
 import { InvalidActivityFileError } from './gpx.ts';
 import type { ParsedActivity } from './parsedActivity.ts';
@@ -28,12 +29,16 @@ export function parseFit(bytes: Uint8Array): ParsedActivity {
   }
 
   const points: TrackPoint[] = [];
+  const sensors: SensorSample[] = [];
   for (const r of (messages.recordMesgs ?? []) as Mesg[]) {
+    const ts = r.timestamp instanceof Date ? r.timestamp.getTime() : null;
+    const power = numberOrUndefined(r.power) ?? null;
+    const hr = numberOrUndefined(r.heartRate) || null;
+    if (ts !== null && (power !== null || hr !== null)) sensors.push({ time: ts, power, hr });
     const lat = r.positionLat;
     const lng = r.positionLong;
     if (typeof lat !== 'number' || typeof lng !== 'number') continue;
     const alt = (r.enhancedAltitude ?? r.altitude) as number | undefined;
-    const ts = r.timestamp instanceof Date ? r.timestamp.getTime() : null;
     points.push({
       lat: lat * SEMICIRCLE_TO_DEG,
       lng: lng * SEMICIRCLE_TO_DEG,
@@ -57,6 +62,7 @@ export function parseFit(bytes: Uint8Array): ParsedActivity {
     movingTimeS: numberOrUndefined(session.totalTimerTime),
     avgPowerW: numberOrUndefined(session.avgPower),
     normalizedPowerW: numberOrUndefined(session.normalizedPower),
+    sensors,
     devices: extractDevices((messages.deviceInfoMesgs ?? []) as Mesg[]),
   };
 }

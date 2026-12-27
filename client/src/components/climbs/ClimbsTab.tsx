@@ -15,7 +15,9 @@ import {
   formatClock,
   formatDate,
   formatElevation,
+  formatHeartRate,
   formatKm,
+  formatPower,
   formatRelative,
   formatSpeed,
 } from '../../format';
@@ -240,7 +242,18 @@ function ClimbDetailView({
                     </span>
                     <span className="block truncate text-faint">{rideTitle(e)}</span>
                   </span>
-                  <span className="shrink-0 text-right">
+                  {(e.normalized_power_w !== null || e.avg_hr !== null) && (
+                    <span className="shrink-0 text-right">
+                      <span className="block text-sm text-fg">
+                        <span className="text-2xs text-faint">NP</span>{' '}
+                        {formatPower(e.normalized_power_w)}
+                      </span>
+                      <span className="block text-faint">
+                        <span className="text-2xs">avg</span> {formatHeartRate(e.avg_hr)}
+                      </span>
+                    </span>
+                  )}
+                  <span className="w-16 shrink-0 text-right">
                     <span
                       className={cx(
                         'block text-sm font-semibold',

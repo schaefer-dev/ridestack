@@ -1,9 +1,15 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 import { CLIMBS_VERSION, scanPendingRides } from '../src/climbs/climbRepo.ts';
 import { detectClimbs, findPassages, sampleTrack } from '../src/climbs/detect.ts';
+import { parseFit } from '../src/parsers/fit.ts';
+import { backfillSensors } from '../src/rides/backfillSensors.ts';
 import type { TrackPoint } from '../src/track/codec.ts';
 import { testApp } from './helpers/context.ts';
+import { buildFit } from './helpers/fit.ts';
 import { reversed, ride, type RideOptions, type XY } from './helpers/tracks.ts';
 
 const STEP = 5;
@@ -136,6 +142,55 @@ describe('climbs API', () => {
 
     await request(app).delete(`/api/rides/${fast}`);
     expect((await request(app).get('/api/climbs')).body).toEqual([]);
+  });
+
+  it('shows normalized power and heart rate of new, linked and older rides', async () => {
+    const { app, ctx } = await setup();
+    const points = (day: number) =>
+      uphill({ speedMps: 5, startMs: T0 + day * DAY, noiseM: 3, seed: day });
+    const fit = (day: number, withSensors = true) =>
+      parseFit(buildFit(points(day), { withSensors }));
+    const opts = { source: 'garmin', bikeType: 'road' } as const;
+    const efforts = async () => {
+      const [climb] = (await request(app).get('/api/climbs')).body;
+      const { body } = await request(app).get(`/api/climbs/${climb.id}`);
+      return Object.fromEntries(
+        body.efforts.map((e: { ride_id: string; normalized_power_w: number; avg_hr: number }) => [
+          e.ride_id,
+          [e.normalized_power_w, e.avg_hr],
+        ])
+      );
+    };
+
+    const fresh = ctx.importer.import(fit(1), opts);
+    const linked = ctx.importer.import(fit(2, false), opts);
+    const older = ctx.importer.import(fit(3, false), { ...opts, garminActivityId: 33 });
+    if (fresh.status !== 'imported' || linked.status !== 'imported' || older.status !== 'imported')
+      throw new Error('not imported');
+    expect(await efforts()).toMatchObject({
+      [fresh.ride.id]: [200, 150],
+      [linked.ride.id]: [null, null],
+      [older.ride.id]: [null, null],
+    });
+
+    ctx.importer.linkExternal(linked.ride, {
+      provider: 'hammerhead',
+      externalId: 'h2',
+      activityType: null,
+      bikeType: null,
+      durationS: null,
+      movingTimeS: null,
+      sensors: fit(2).sensors,
+    });
+    const fitDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ridestack-fit-'));
+    fs.writeFileSync(path.join(fitDir, '33.fit'), buildFit(points(3), { withSensors: true }));
+    expect(await backfillSensors(ctx.db, fitDir)).toBe(1);
+    expect(await backfillSensors(ctx.db, fitDir)).toBe(0);
+    fs.rmSync(fitDir, { recursive: true });
+    expect(await efforts()).toMatchObject({
+      [linked.ride.id]: [200, 150],
+      [older.ride.id]: [200, 150],
+    });
   });
 
   it('keeps names given by the user when climbs are found again', async () => {

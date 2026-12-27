@@ -4,8 +4,9 @@ import { stmt } from '../db/stmt.ts';
 import { bikeTypeClause, type BikeFilterValue } from '../domain.ts';
 import { cellNeighbourhood, cellOf } from '../geo/cells.ts';
 import type { LatLng } from '../geo/geo.ts';
-import { loadTrack } from '../rides/repo.ts';
+import { loadSensors, loadTrack } from '../rides/repo.ts';
 import { decodePolyline, encodePolyline } from '../track/codec.ts';
+import { summarizeSensors } from '../track/sensors.ts';
 import { detectClimbs, findPassages, SAMPLE_M, sampleTrack, type Sample } from './detect.ts';
 
 /** Bump when detection changes: all climbs are found again, user-given names are kept. */
@@ -34,6 +35,31 @@ function savePassages(
   for (const p of passages)
     insert.run(climbId, rideId, p.from * SAMPLE_M, p.startedAt, p.durationS);
   return passages;
+}
+
+/** Normalized power and average heart rate of a ride on each climb, from its sensor data. */
+export function summarizeEfforts(db: DB, rideId: string): void {
+  const efforts = stmt(
+    db,
+    `SELECT climb_id, from_m, started_at, duration_s FROM climb_efforts
+     WHERE ride_id = ? AND duration_s IS NOT NULL`
+  ).all(rideId) as Array<{
+    climb_id: number;
+    from_m: number;
+    started_at: number;
+    duration_s: number;
+  }>;
+  const sensors = efforts.length > 0 ? loadSensors(db, rideId) : [];
+  if (sensors.length === 0) return;
+  const update = stmt(
+    db,
+    `UPDATE climb_efforts SET normalized_power_w = ?, avg_hr = ?
+     WHERE climb_id = ? AND ride_id = ? AND from_m = ?`
+  );
+  for (const e of efforts) {
+    const s = summarizeSensors(sensors, e.started_at, e.started_at + e.duration_s * 1000);
+    update.run(s.normalizedPowerW, s.avgHr, e.climb_id, rideId, e.from_m);
+  }
 }
 
 /**
@@ -105,7 +131,9 @@ export function scanRide(db: DB, rideId: string): void {
     for (const { ride_id } of earlier)
       savePassages(db, id, ride_id, sampleTrack(loadTrack(db, ride_id) ?? []), line);
     if (isVariant(db, id)) stmt(db, `DELETE FROM climbs WHERE id = ?`).run(id);
+    else for (const { ride_id } of earlier) summarizeEfforts(db, ride_id);
   }
+  summarizeEfforts(db, rideId);
   stmt(db, `INSERT OR REPLACE INTO climb_scans (ride_id, version) VALUES (?, ?)`).run(
     rideId,
     CLIMBS_VERSION
@@ -172,7 +200,7 @@ export function getClimb(db: DB, id: number): (ClimbSummary & { line: LatLng[] }
 export function listEfforts(db: DB, climbId: number) {
   return stmt(
     db,
-    `SELECT e.ride_id, e.from_m, e.duration_s, r.title, r.bike_type,
+    `SELECT e.ride_id, e.from_m, e.duration_s, e.normalized_power_w, e.avg_hr, r.title, r.bike_type,
        COALESCE(r.start_time, r.date) AS date
      FROM climb_efforts e JOIN rides r ON r.id = e.ride_id
      WHERE e.climb_id = ? ORDER BY e.duration_s IS NULL, e.duration_s, date`

@@ -335,6 +335,9 @@ export interface ClimbEffort {
   /** Where on the ride it started; a ride can go up more than once. */
   from_m: number;
   duration_s: number | null;
+  /** NULL without a power meter / heart rate strap. */
+  normalized_power_w: number | null;
+  avg_hr: number | null;
   title: string | null;
   bike_type: BikeType | null;
   date: string | null;

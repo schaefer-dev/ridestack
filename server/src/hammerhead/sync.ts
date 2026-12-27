@@ -321,6 +321,7 @@ export class HammerheadSync {
       movingTimeS: parsed.movingTimeS ?? null,
       avgPowerW: parsed.avgPowerW ?? null,
       normalizedPowerW: parsed.normalizedPowerW ?? null,
+      sensors: parsed.sensors,
       devices: parsed.devices,
     });
     if (result.status === 'conflict') {

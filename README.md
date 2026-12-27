@@ -71,7 +71,8 @@ cloud account or subscription, and a Raspberry Pi is enough to run it.
 - **What to ride today?**: pick a time or distance and a bike and get three of your rated routes near
   home, weighted by stars, how long ago you rode them and the current wind (from Open-Meteo).
 - **Climbs**: found automatically from the elevation of your rides. Every ride up counts, whatever
-  route it was on, so you can compare your times.
+  route it was on, so you can compare your times, normalized power and average heart rate (from FIT
+  files).
 - **Year by year**: kilometres per month, how many were on new roads, and a slider that replays on
   the map how your network of roads grew.
 - **GPX export**: download or share a route for your head unit, without timestamps.

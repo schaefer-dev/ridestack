@@ -59,6 +59,10 @@ export function formatPower(w: number | null | undefined): string {
   return w == null || !Number.isFinite(w) ? '–' : `${Math.round(w)} W`;
 }
 
+export function formatHeartRate(bpm: number | null | undefined): string {
+  return bpm == null || !Number.isFinite(bpm) ? '–' : `${Math.round(bpm)} bpm`;
+}
+
 /** Average speed from distance and (preferably moving) time. */
 export function formatSpeed(
   km: number | null | undefined,

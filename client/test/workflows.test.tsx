@@ -642,6 +642,8 @@ describe('Climbs', () => {
         ride_id: 'ride-2',
         from_m: 900,
         duration_s: 362,
+        normalized_power_w: 285,
+        avg_hr: 168,
         title: 'Abendrunde',
         bike_type: 'road',
         date: '2025-06-01',
@@ -650,6 +652,8 @@ describe('Climbs', () => {
         ride_id: 'ride-1',
         from_m: 5000,
         duration_s: 418,
+        normalized_power_w: null,
+        avg_hr: null,
         title: 'Waldrunde',
         bike_type: 'gravel',
         date: '2025-05-01',
@@ -686,6 +690,9 @@ describe('Climbs', () => {
     render(<ClimbsTab climbId={7} {...p} />, { wrapper });
     const times = await screen.findAllByText(/^\d+:\d\d$/, { selector: 'ol *' });
     expect(times.map((t) => t.textContent)).toEqual(['6:02', '6:58']);
+    const rows = screen.getAllByRole('listitem');
+    expect(rows[0]).toHaveTextContent('NP 285 Wavg 168 bpm');
+    expect(rows[1]).not.toHaveTextContent('NP');
     await userEvent.click(screen.getByText('Abendrunde'));
     expect(p.onSelectRide).toHaveBeenCalledWith('ride-2');
     await userEvent.click(screen.getByRole('button', { name: 'Rename' }));

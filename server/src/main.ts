@@ -3,6 +3,7 @@ import { bootstrap } from './bootstrap.ts';
 import { loadConfig } from './config.ts';
 import { createOpenMeteo, noWind } from './ideas/weather.ts';
 import { logger } from './logger.ts';
+import { backfillSensors } from './rides/backfillSensors.ts';
 import { startSyncScheduler } from './sync/scheduler.ts';
 
 const config = loadConfig();
@@ -37,6 +38,10 @@ const server = config.host
 
 // Name any routes left unnamed (first start, or geocoder was unreachable last time).
 void nameRoutes();
+
+backfillSensors(services.db, config.fitDir).catch((e: unknown) =>
+  logger.warn(`Reading power and heart rate failed: ${(e as Error).message}`)
+);
 
 function shutdown(signal: string) {
   logger.info(`${signal} received, shutting down`);

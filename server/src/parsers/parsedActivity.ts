@@ -1,5 +1,6 @@
 import type { BikeType, RideDevice } from '../domain.ts';
 import type { TrackPoint } from '../track/codec.ts';
+import type { SensorSample } from '../track/sensors.ts';
 
 /** Format-independent result of parsing a GPX or FIT file. */
 export interface ParsedActivity {
@@ -16,5 +17,7 @@ export interface ParsedActivity {
   /** Session averages from a power meter (FIT only). */
   avgPowerW?: number;
   normalizedPowerW?: number;
+  /** Power and heart rate over time (FIT only). */
+  sensors?: SensorSample[];
   devices?: RideDevice[];
 }

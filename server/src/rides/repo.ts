@@ -12,6 +12,7 @@ import {
   type TrackPoint,
 } from '../track/codec.ts';
 import { GEOMETRY_VERSION, type RideGeometry } from '../track/geometry.ts';
+import { decodeSensors, encodeSensors, type SensorSample } from '../track/sensors.ts';
 
 export type RideSource = 'gpx' | 'garmin' | 'hammerhead';
 
@@ -153,6 +154,21 @@ export function loadTrack(db: DB, rideId: string): TrackPoint[] | null {
   const row = stmt(db, `SELECT t0, points FROM ride_tracks WHERE ride_id = ?`).get(rideId) as
     { t0: number | null; points: Buffer } | undefined;
   return row ? decodeTrack(row.points, row.t0) : null;
+}
+
+export function saveSensors(db: DB, rideId: string, samples: readonly SensorSample[]): void {
+  const { blob, t0 } = encodeSensors(samples);
+  stmt(db, `INSERT OR REPLACE INTO ride_sensors (ride_id, t0, samples) VALUES (?, ?, ?)`).run(
+    rideId,
+    t0,
+    blob
+  );
+}
+
+export function loadSensors(db: DB, rideId: string): SensorSample[] {
+  const row = stmt(db, `SELECT t0, samples FROM ride_sensors WHERE ride_id = ?`).get(rideId) as
+    { t0: number | null; samples: Buffer } | undefined;
+  return row ? decodeSensors(row.samples, row.t0) : [];
 }
 
 // ---- derived geometry -----------------------------------------------------------------------

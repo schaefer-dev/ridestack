@@ -6,7 +6,7 @@ const DEG_TO_SEMICIRCLES = 2 ** 31 / 180;
 
 /**
  * Builds a minimal but valid FIT activity file (file id, devices, records, session). With sensors
- * (a power meter), the session also carries avg 180 W / NP 195 W.
+ * (a power meter), the session also carries avg 180 W / NP 195 W and every record 200 W / 150 bpm.
  */
 export function buildFit(
   points: readonly TrackPoint[],
@@ -49,6 +49,7 @@ export function buildFit(
       positionLat: Math.round(p.lat * DEG_TO_SEMICIRCLES),
       positionLong: Math.round(p.lng * DEG_TO_SEMICIRCLES),
       ...(p.ele !== null ? { altitude: p.ele } : {}),
+      ...(opts.withSensors ? { power: 200, heartRate: 150 } : {}),
     });
   }
   write(Profile.MesgNum.SESSION, {

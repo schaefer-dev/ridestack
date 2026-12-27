@@ -291,6 +291,7 @@ export class GarminSync {
       movingTimeS: parsed.movingTimeS ?? a.movingDuration ?? null,
       avgPowerW: parsed.avgPowerW ?? null,
       normalizedPowerW: parsed.normalizedPowerW ?? null,
+      sensors: parsed.sensors,
       devices: parsed.devices,
     });
     if (result.status === 'conflict') {
