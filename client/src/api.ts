@@ -359,6 +359,7 @@ export interface RideClimb {
   /** Place of this time among all `timed` ones on the climb. */
   place: number;
   timed: number;
+  best_s: number;
 }
 
 export const getClimbs = async (bikeType: BikeFilter) =>

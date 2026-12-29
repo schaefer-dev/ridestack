@@ -1,5 +1,5 @@
 /**
- * "What to ride today": picks a few of the user's rated routes for a distance or time budget.
+ * "What to ride today": picks a few of the user's routes for a distance or time budget.
  * Pure: the caller supplies the routes, the wind and the date.
  */
 import { haversineM, localProjection, type LatLng } from '../geo/geo.ts';
@@ -12,7 +12,12 @@ const FRESH_AFTER_DAYS = 120;
 /** Below this wind speed the direction doesn't matter. */
 const NOTICEABLE_WIND_KMH = 10;
 const STRONG_WIND_KMH = 30;
-const WEIGHT = { stars: 0.45, fresh: 0.3, budget: 0.15, wind: 0.25 };
+const WEIGHT = { stars: 0.45, fresh: 0.3, budget: 0.15, wind: 0.25, terrain: 0.35 };
+/** Climbing in metres per km that counts as completely flat, and as not flat at all. */
+const FLAT_M_PER_KM = 4;
+const HILLY_M_PER_KM = 16;
+/** A climb suits an interval if riding up takes this many times as long. */
+const CLIMB_FIT = { min: 0.9, max: 3 };
 const DAY_MS = 86_400_000;
 
 export interface Wind {
@@ -21,15 +26,28 @@ export interface Wind {
   fromDeg: number;
 }
 
+export interface IdeaClimb {
+  id: number;
+  name: string | null;
+  /** The user's usual time to the top. */
+  minutes: number;
+}
+
 export interface IdeaRoute {
   id: string;
-  stars: number;
+  /** null = not rated; such routes come after all rated ones. */
+  stars: number | null;
   distanceKm: number;
   /** Typical moving time; null when no ride recorded one. */
   minutes: number | null;
   lastRidden: number | null;
   line: readonly LatLng[];
+  gainM: number | null;
+  climbs: readonly IdeaClimb[];
 }
+
+/** What the ride is for: an easy one on flat roads, or intervals of this length up a climb. */
+export type Terrain = { flat: true } | { climbMinutes: number };
 
 export type Budget = { km: number } | { minutes: number };
 
@@ -37,6 +55,10 @@ export interface Idea {
   id: string;
   score: number;
   reasons: string[];
+  /** The leg against the wind, if it is worth mentioning. */
+  headwind: 'out' | 'home' | null;
+  /** The climb that suits the intervals best. */
+  climb: IdeaClimb | null;
 }
 
 /**
@@ -56,13 +78,28 @@ export function windAlignment(line: readonly LatLng[], fromDeg: number): number 
   return (east * Math.sin(from) + north * Math.cos(from)) / reach;
 }
 
+/** The shortest climb that is long enough for the interval. */
+function climbFor(climbs: readonly IdeaClimb[], minutes: number): IdeaClimb | null {
+  const fits = climbs.filter(
+    (c) => c.minutes >= minutes * CLIMB_FIT.min && c.minutes <= minutes * CLIMB_FIT.max
+  );
+  return fits.sort((a, b) => a.minutes - b.minutes)[0] ?? null;
+}
+
+function flatness(r: IdeaRoute): number {
+  if (r.gainM === null || r.distanceKm <= 0) return 0;
+  const share = (HILLY_M_PER_KM - r.gainM / r.distanceKm) / (HILLY_M_PER_KM - FLAT_M_PER_KM);
+  return Math.min(Math.max(share, 0), 1);
+}
+
 export function pickIdeas(
   routes: readonly IdeaRoute[],
   budget: Budget,
   wind: Wind | null,
-  now: number
+  now: number,
+  terrain: Terrain | null = null
 ): Idea[] {
-  const ideas: Idea[] = [];
+  const ideas: Array<Idea & { rated: boolean }> = [];
   for (const r of routes) {
     const [value, target] =
       'km' in budget ? [r.distanceKm, budget.km] : [r.minutes, budget.minutes];
@@ -76,20 +113,34 @@ export function pickIdeas(
     const alignment = windy ? windAlignment(r.line, wind.fromDeg) : 0;
     const force = windy ? Math.min(wind.speedKmh / STRONG_WIND_KMH, 1) : 0;
 
+    const climb =
+      terrain && 'climbMinutes' in terrain ? climbFor(r.climbs, terrain.climbMinutes) : null;
+    const suits = terrain && 'flat' in terrain ? flatness(r) : climb ? 1 : 0;
+
+    const headwind = alignment > 0.4 ? 'out' : alignment < -0.4 ? 'home' : null;
     const reasons: string[] = [];
-    if (alignment > 0.4) reasons.push('headwind out, tailwind home');
-    if (alignment < -0.4) reasons.push('headwind on the way home');
+    if (headwind === 'out') reasons.push('headwind out, tailwind home');
+    if (headwind === 'home') reasons.push('headwind on the way home');
     ideas.push({
       id: r.id,
       score:
-        WEIGHT.stars * (r.stars / 6) +
+        WEIGHT.stars * ((r.stars ?? 0) / 6) +
         WEIGHT.fresh * fresh +
         WEIGHT.budget * (1 - miss / BUDGET_TOLERANCE) +
-        WEIGHT.wind * force * alignment,
+        WEIGHT.wind * force * alignment +
+        WEIGHT.terrain * suits,
       reasons,
+      headwind,
+      climb,
+      rated: r.stars !== null,
     });
   }
-  return ideas.sort((a, b) => b.score - a.score || a.id.localeCompare(b.id)).slice(0, MAX_IDEAS);
+  return ideas
+    .sort(
+      (a, b) => Number(b.rated) - Number(a.rated) || b.score - a.score || a.id.localeCompare(b.id)
+    )
+    .slice(0, MAX_IDEAS)
+    .map(({ rated: _rated, ...idea }) => idea);
 }
 
 const HOME_RADIUS_M = 3000;

@@ -144,6 +144,27 @@ describe('climbs API', () => {
     expect((await request(app).get('/api/climbs')).body).toEqual([]);
   });
 
+  it('finds a ride recorded by another app, with its route and climbs', async () => {
+    const { app, ctx, add, slow } = await setup();
+    const fast = add(uphill({ speedMps: 6, startMs: T0 + DAY, noiseM: 3, seed: 5 }));
+    ctx.db.prepare('UPDATE rides SET garmin_activity_id = 77 WHERE id = ?').run(slow);
+    const get = (q: Record<string, string | number>) =>
+      request(app).get('/api/rides/lookup').query(q);
+
+    const { body } = await get({ garmin_id: 77 });
+    expect(body.id).toBe(slow);
+    expect(body.route.rides.map((r: { id: string }) => r.id)).toEqual([fast, slow]);
+    expect(body.climbs).toMatchObject([{ place: 2, timed: 2 }]);
+    expect(body.climbs[0].best_s).toBeLessThan(body.climbs[0].duration_s);
+
+    // Another device started a little later, and its Garmin ID is not known here.
+    const start = new Date(T0 + DAY + 20_000).toISOString();
+    expect((await get({ garmin_id: 5, start, duration_s: 600 })).body.id).toBe(fast);
+    const nextDay = new Date(T0 + 3 * DAY).toISOString();
+    expect((await get({ start: nextDay, duration_s: 600 })).status).toBe(404);
+    expect((await get({})).status).toBe(400);
+  });
+
   it('shows normalized power and heart rate of new, linked and older rides', async () => {
     const { app, ctx } = await setup();
     const points = (day: number) =>

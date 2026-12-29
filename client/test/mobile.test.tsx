@@ -278,6 +278,7 @@ describe('MobileApp', () => {
           duration_s: 402,
           place: 2,
           timed: 9,
+          best_s: 300,
         },
       ],
     };

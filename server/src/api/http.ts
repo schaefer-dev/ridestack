@@ -78,3 +78,8 @@ export const bikeTypeFilter = z.preprocess(
       : (Array.isArray(v) ? v : [v]).flatMap((s) => String(s).split(',')).filter(Boolean),
   z.array(z.enum(['road', 'gravel', 'mtb', 'indoor', 'unassigned'])).optional()
 );
+
+export const boolString = z
+  .enum(['true', 'false'])
+  .default('false')
+  .transform((v) => v === 'true');

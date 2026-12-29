@@ -215,12 +215,33 @@ export function rideClimbs(db: DB, rideId: string) {
        (SELECT COUNT(*) FROM climb_efforts o
         WHERE o.climb_id = c.id AND o.duration_s IS NOT NULL) AS timed,
        (SELECT COUNT(*) + 1 FROM climb_efforts o
-        WHERE o.climb_id = c.id AND o.duration_s < e.duration_s) AS place
+        WHERE o.climb_id = c.id AND o.duration_s < e.duration_s) AS place,
+       (SELECT MIN(duration_s) FROM climb_efforts o WHERE o.climb_id = c.id) AS best_s
      FROM climb_efforts e JOIN climbs c ON c.id = e.climb_id
      WHERE e.ride_id = ? AND e.duration_s IS NOT NULL
        AND (SELECT COUNT(DISTINCT ride_id) FROM climb_efforts o WHERE o.climb_id = c.id) > 1
      ORDER BY e.from_m`
   ).all(rideId);
+}
+
+/** The climbs of every ride, each with the average time over all rides up there. */
+export function usualClimbTimes(
+  db: DB
+): Map<string, Array<{ id: number; name: string | null; minutes: number }>> {
+  const rows = stmt(
+    db,
+    `SELECT DISTINCT e.ride_id, c.id, c.name, u.minutes
+     FROM climb_efforts e JOIN climbs c ON c.id = e.climb_id
+     JOIN (SELECT climb_id, AVG(duration_s) / 60 AS minutes FROM climb_efforts
+           WHERE duration_s IS NOT NULL GROUP BY climb_id) u ON u.climb_id = c.id`
+  ).all() as Array<{ ride_id: string; id: number; name: string | null; minutes: number }>;
+  const byRide = new Map<string, Array<{ id: number; name: string | null; minutes: number }>>();
+  for (const { ride_id, ...climb } of rows) {
+    const list = byRide.get(ride_id);
+    if (list) list.push(climb);
+    else byRide.set(ride_id, [climb]);
+  }
+  return byRide;
 }
 
 /** Listed climbs without a name, with their foot and top. */

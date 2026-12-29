@@ -6,12 +6,12 @@ import { BIKE_TYPES, type BikeType } from '../domain.ts';
 import { BadRequestError, NotFoundError } from '../errors.ts';
 import { pathLengthM } from '../geo/geo.ts';
 import { acceptedNames } from '../matching/plannedRepo.ts';
-import { listRouteRows } from '../matching/routeRepo.ts';
+import { getRouteSummary, listRouteRows } from '../matching/routeRepo.ts';
 import { parseFit } from '../parsers/fit.ts';
 import { parseGpx } from '../parsers/gpx.ts';
 import type { ParsedActivity } from '../parsers/parsedActivity.ts';
 import * as rides from '../rides/repo.ts';
-import { bikeTypeFilter, parse, upload } from './http.ts';
+import { bikeTypeFilter, boolString, parse, upload } from './http.ts';
 
 const idParam = z.object({ id: z.string().min(1) });
 
@@ -26,6 +26,21 @@ const nearQuery = z.object({
   bike_type: bikeTypeFilter,
 });
 
+/** How other apps know a ride: by its Garmin ID, or by when it was recorded. */
+const lookupQuery = z
+  .object({
+    garmin_id: z.coerce.number().int().positive().optional(),
+    start: z.iso.datetime({ offset: true }).optional(),
+    duration_s: z.coerce
+      .number()
+      .positive()
+      .max(2 * 86_400)
+      .default(60),
+  })
+  .refine((q) => q.garmin_id !== undefined || q.start !== undefined, 'Give garmin_id or start');
+/** Recordings of the same ride by two devices share at least this much of the shorter one. */
+const SAME_RIDE_OVERLAP = 0.5;
+
 const updateBody = z
   .object({
     title: z.string().trim().min(1).max(200).optional(),
@@ -33,11 +48,6 @@ const updateBody = z
     bike_type: z.enum(BIKE_TYPES).nullable().optional(),
   })
   .refine((b) => Object.keys(b).length > 0, 'No fields to update');
-
-const boolString = z
-  .enum(['true', 'false'])
-  .default('false')
-  .transform((v) => v === 'true');
 
 const importBody = z.object({
   /** Bike type for rides where none is detected. Empty = leave unassigned. */
@@ -84,6 +94,38 @@ export function ridesRouter(ctx: AppContext): Router {
     const at =
       (q.snap_m > q.radius_m && rides.snapToRidden(db, q.lat, q.lng, q.snap_m, filter)) || q;
     res.json(withRouteNames(rides.ridesNear(db, at.lat, at.lng, q.radius_m, filter)));
+  });
+
+  /** A ride recorded by another app, with the earlier rides on its route and its climbs. */
+  router.get('/lookup', (req, res) => {
+    const q = parse(lookupQuery, req.query);
+    let ride = q.garmin_id !== undefined ? rides.findByGarminId(db, q.garmin_id) : undefined;
+    if (!ride && q.start !== undefined) {
+      const start = Date.parse(q.start);
+      const [best] = rides.findOverlapping(db, start, start + q.duration_s * 1000);
+      if (best && best.overlap >= SAME_RIDE_OVERLAP) ride = best.ride;
+    }
+    if (!ride) throw new NotFoundError('Ride not found');
+    const route = ride.route_id ? getRouteSummary(db, ride.route_id) : undefined;
+    res.json({
+      id: ride.id,
+      route: route
+        ? {
+            id: route.id,
+            name: route.name,
+            stars: route.stars,
+            surface: route.surface,
+            rides: rides.listRides(db, { routeId: route.id }).map((r) => ({
+              id: r.id,
+              date: r.start_time ?? r.date,
+              moving_time_s: r.moving_time_s ?? r.duration_s,
+              normalized_power_w: r.normalized_power_w,
+              direction: r.route_direction,
+            })),
+          }
+        : null,
+      climbs: rideClimbs(db, ride.id),
+    });
   });
 
   router.post('/preview', upload.array('files'), (req, res) => {

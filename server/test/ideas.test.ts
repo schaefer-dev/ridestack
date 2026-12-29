@@ -22,6 +22,8 @@ const route = (over: Partial<IdeaRoute>): IdeaRoute => ({
   minutes: 120,
   lastRidden: NOW - 30 * DAY,
   line: ride(east, { stepM: 50 }),
+  gainM: 500,
+  climbs: [],
   ...over,
 });
 const ids = (...args: Parameters<typeof pickIdeas>) => pickIdeas(...args).map((i) => i.id);
@@ -64,6 +66,34 @@ describe('pickIdeas', () => {
     expect(pickIdeas(routes, { km: 50 }, { speedKmh: 5, fromDeg: 90 }, NOW)[0]!.reasons).toEqual(
       []
     );
+  });
+
+  it('puts unrated routes after all rated ones', () => {
+    const routes = [
+      route({ id: 'unrated', stars: null, lastRidden: null }),
+      route({ id: 'rated', stars: 1, lastRidden: NOW - DAY }),
+    ];
+    expect(ids(routes, { km: 50 }, null, NOW)).toEqual(['rated', 'unrated']);
+  });
+
+  it('prefers flat routes for easy rides', () => {
+    const routes = [route({ id: 'hilly', gainM: 800 }), route({ id: 'flat', gainM: 150 })];
+    expect(ids(routes, { km: 50 }, null, NOW, { flat: true })).toEqual(['flat', 'hilly']);
+    const unknown = [route({ id: 'unknown', gainM: null }), route({ id: 'x', gainM: 300 })];
+    expect(ids(unknown, { km: 50 }, null, NOW, { flat: true })).toEqual(['x', 'unknown']);
+  });
+
+  it('prefers routes with a climb long enough for the intervals', () => {
+    const climb = (id: number, minutes: number) => ({ id, name: `Climb ${id}`, minutes });
+    const routes = [
+      route({ id: 'none' }),
+      route({ id: 'short', climbs: [climb(1, 3)] }),
+      route({ id: 'long', climbs: [climb(2, 20)] }),
+      route({ id: 'suits', climbs: [climb(1, 3), climb(3, 9), climb(4, 6)] }),
+    ];
+    const ideas = pickIdeas(routes, { km: 50 }, null, NOW, { climbMinutes: 5 });
+    expect(ideas[0]).toMatchObject({ id: 'suits', climb: { id: 4 } });
+    expect(ideas.slice(1).map((i) => i.climb)).toEqual([null, null]);
   });
 
   it('finds where most rides start', () => {
@@ -116,6 +146,11 @@ describe('ideas API and GPX export', () => {
     expect(body.ideas).toHaveLength(1);
     expect(body.ideas[0]).toMatchObject({ route: { id: loop, stars: 5 }, minutes: 48 });
     expect((await get('km=20&bike_type=road')).body.ideas).toEqual([]);
+    expect(body.ideas[0]).toMatchObject({ climb: null });
+    const all = (await get('km=24&unrated=true')).body.ideas;
+    expect(all.map((i: { route: { stars: number | null } }) => i.route.stars)).toEqual([5, null]);
+    expect((await get('km=20&flat=true')).body.ideas).toHaveLength(1);
+    expect((await get('km=20&flat=true&climb_minutes=5')).status).toBe(400);
     expect((await get('km=20&minutes=60')).status).toBe(400);
     expect((await get('')).status).toBe(400);
   });
